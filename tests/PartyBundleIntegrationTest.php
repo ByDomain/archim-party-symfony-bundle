@@ -73,7 +73,9 @@ final class PartyBundleIntegrationTest extends TestCase
         $connection->executeStatement('DROP TABLE IF EXISTS ' . implode(', ', [PartyPersonalDataKeys::TABLE, PartiesProjection::PARTIES, PartiesProjection::NAMES, PartiesProjection::IDENTIFIERS]) . ' CASCADE');
         $connection->executeStatement("DELETE FROM doctrine_migration_versions WHERE version LIKE 'ArchIM%PartySymfonyBundle%'");
 
-        $this->console($kernel, ['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]);
+        // a later deployment: another process, so another kernel; Doctrine freezes a migration once it has run, and
+        // never runs one twice in a process
+        $this->console(new PartyKernel(), ['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]);
 
         foreach ([PartyPersonalDataKeys::TABLE, PartiesProjection::PARTIES, PartiesProjection::NAMES, PartiesProjection::IDENTIFIERS] as $table) {
             self::assertNotNull($connection->fetchOne('SELECT to_regclass(?)', [$table]), $table);

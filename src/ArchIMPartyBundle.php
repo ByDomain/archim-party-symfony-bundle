@@ -7,6 +7,12 @@ namespace ArchIM\PartySymfonyBundle;
 use ArchIM\Messaging\Republication\RepublishableHistory;
 use ArchIM\Party\Infrastructure\PartyAssembly;
 use ArchIM\Party\Infrastructure\PersonalData\PartyPersonalDataKeys;
+use ArchIM\PartySymfonyBundle\Http\PartiesController;
+use ArchIM\PartySymfonyBundle\Http\PartyRoutes;
+use ArchIM\PartySymfonyBundle\Http\RegisteredIdentifiersController;
+use ArchIM\PartySymfonyBundle\Http\RegisteredParties;
+use ArchIM\PartySymfonyBundle\Http\RegistrationController;
+use ArchIM\PartySymfonyBundle\Http\RolesController;
 use ArchIM\PersonalData\PersonalDataKeys;
 use ArchIM\RuntimeSymfonyBundle\ArchIMRuntimeBundle;
 use Assert\Assertion;
@@ -20,9 +26,10 @@ use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 
 /**
  * Party in a Symfony kernel (ADR 0024), from its assembly (`PartyAssembly`): its classes as services, each port with
- * Party's default or the service the application names, its channels (`Ecotone\PartyContext`), its migrations and
- * its history to re-publish. The kernel's connection, service name and Distributed Bus come from
- * `ArchIMRuntimeBundle`.
+ * Party's default or the service the application names, its channels (`Ecotone\PartyContext`), its migrations, its
+ * history to re-publish and its HTTP API, whose routes the application imports from
+ * `@ArchIMPartyBundle/config/routes.php`. The kernel's connection, service name, Distributed Bus and the errors of the
+ * API as `application/problem+json` come from `ArchIMRuntimeBundle`.
  *
  * ```yaml
  * archim_party:
@@ -49,6 +56,7 @@ final class ArchIMPartyBundle extends AbstractBundle
     public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $builder->prependExtensionConfig('ecotone', ['namespaces' => [...new PartyAssembly()->namespaces(), 'ArchIM\PartySymfonyBundle\Ecotone']]);
+        $builder->prependExtensionConfig('archim_runtime', ['api_prefixes' => [PartyRoutes::PREFIX]]);
         if ($builder->hasExtension('doctrine_migrations')) {
             $builder->prependExtensionConfig('doctrine_migrations', ['migrations_paths' => ['ArchIM\PartySymfonyBundle\Migrations' => __DIR__ . '/Migrations']]);
         }
@@ -82,5 +90,10 @@ final class ArchIMPartyBundle extends AbstractBundle
         $services->set('party.republishable_history', RepublishableHistory::class)
             ->factory([new Reference(PartyAssembly::class), 'republishableHistory'])
             ->tag(ArchIMRuntimeBundle::HISTORY_TAG);
+
+        $services->set(RegisteredParties::class);
+        foreach ([RegistrationController::class, PartiesController::class, RolesController::class, RegisteredIdentifiersController::class] as $controller) {
+            $services->set($controller)->tag('controller.service_arguments');
+        }
     }
 }

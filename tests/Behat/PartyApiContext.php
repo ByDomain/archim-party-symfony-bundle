@@ -1,0 +1,262 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ArchIM\PartySymfonyBundle\Behat;
+
+use ArchIM\Contract\Party\PartyContract;
+use Behat\Behat\Context\Context;
+use Behat\Gherkin\Node\PyStringNode;
+use Behat\Hook\BeforeScenario;
+use Behat\Step\Given;
+use Behat\Step\Then;
+use Behat\Step\When;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use League\OpenAPIValidation\PSR7\Exception\ValidationFailed;
+use League\OpenAPIValidation\PSR7\OperationAddress;
+use League\OpenAPIValidation\PSR7\PathFinder;
+use League\OpenAPIValidation\PSR7\ValidatorBuilder;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use PHPUnit\Framework\Assert;
+use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\KernelInterface;
+
+/**
+ * Party's HTTP API through the kernel, without a server. Every response is checked against Party's OpenAPI
+ * definition, and so is every request Party accepted (a `2xx`): a request the definition does not describe may be
+ * refused, never carried out. A party registered by a scenario is named in it by its name in braces, `{Ewa Nowak}`,
+ * which stands for its id in paths, bodies and expected answers.
+ */
+final class PartyApiContext implements Context
+{
+    private static bool $databaseExists = false;
+
+    private ?Response $response = null;
+
+    /** @var array<string, string> name => party id */
+    private array $parties = [];
+
+    public function __construct(
+        private readonly KernelInterface $kernel,
+        private readonly Connection $connection,
+    ) {}
+
+    /** Every scenario starts on an empty database with Party's tables and the kernel's Ecotone tables. */
+    #[BeforeScenario]
+    public function emptyDatabase(): void
+    {
+        $this->createDatabase();
+        $this->connection->executeStatement('DROP SCHEMA public CASCADE');
+        $this->connection->executeStatement('CREATE SCHEMA public');
+        $this->console(['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]);
+        $this->console(['command' => 'ecotone:migration:database:setup', '--initialize' => true]);
+    }
+
+    #[Given('the person :name is registered')]
+    public function aPersonIsRegistered(string $name): void
+    {
+        [$firstName, $lastName] = explode(' ', $name, 2);
+        $this->register($name, '/party/v1/persons', ['firstName' => $firstName, 'lastName' => $lastName]);
+    }
+
+    #[Given('the person :name is registered with:')]
+    public function aPersonIsRegisteredWith(string $name, PyStringNode $body): void
+    {
+        $this->register($name, '/party/v1/persons', self::json($this->withParties($body->getRaw())));
+    }
+
+    #[Given('the organization :name is registered')]
+    public function anOrganizationIsRegistered(string $name): void
+    {
+        $this->register($name, '/party/v1/organizations', ['name' => $name]);
+    }
+
+    #[Given('the organization :name is registered with:')]
+    public function anOrganizationIsRegisteredWith(string $name, PyStringNode $body): void
+    {
+        $this->register($name, '/party/v1/organizations', self::json($this->withParties($body->getRaw())));
+    }
+
+    #[When('I send a :method request to :path')]
+    public function sendWithoutBody(string $method, string $path): void
+    {
+        $this->send($method, $path);
+    }
+
+    #[When('I send a :method request to :path with body:')]
+    public function send(string $method, string $path, ?PyStringNode $body = null): void
+    {
+        $request = Request::create($this->withParties($path), $method, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], content: $body === null ? null : $this->withParties($body->getRaw()));
+        $this->response = $this->kernel->handle($request);
+        $this->checkAgainstDefinition($request, $this->response);
+    }
+
+    #[When('I register the person :name with:')]
+    public function registerAPerson(string $name, PyStringNode $body): void
+    {
+        $this->send('POST', '/party/v1/persons', $body);
+        $this->remember($name);
+    }
+
+    #[When('I register the organization :name with:')]
+    public function registerAnOrganization(string $name, PyStringNode $body): void
+    {
+        $this->send('POST', '/party/v1/organizations', $body);
+        $this->remember($name);
+    }
+
+    #[Then('the response status is :status')]
+    public function theStatusIs(int $status): void
+    {
+        Assert::assertSame($status, $this->response()->getStatusCode(), (string) $this->response()->getContent());
+    }
+
+    #[Then('the response header :header is :value')]
+    public function theHeaderIs(string $header, string $value): void
+    {
+        Assert::assertSame($this->withParties($value), $this->response()->headers->get($header));
+    }
+
+    /** The whole body, as JSON: objects compared whatever the order of their members, lists in their order. */
+    #[Then('the response body is:')]
+    public function theBodyIs(PyStringNode $expected): void
+    {
+        Assert::assertEquals(self::json($this->withParties($expected->getRaw())), $this->body(), (string) $this->response()->getContent());
+    }
+
+    #[Then('the response is a :status :type problem')]
+    public function theResponseIsAProblemWithoutDetail(int $status, string $type): void
+    {
+        $this->theStatusIs($status);
+        Assert::assertSame('application/problem+json', $this->response()->headers->get('Content-Type'));
+        $problem = $this->body();
+        Assert::assertSame($type === 'about:blank' ? $type : 'https://archim.bydomain/problem/' . $type, $problem['type'] ?? null);
+        Assert::assertSame($status, $problem['status'] ?? null);
+    }
+
+    #[Then('the response is a :status :type problem saying :detail')]
+    public function theResponseIsAProblem(int $status, string $type, string $detail): void
+    {
+        $this->theStatusIs($status);
+        Assert::assertSame('application/problem+json', $this->response()->headers->get('Content-Type'));
+        $problem = $this->body();
+        Assert::assertSame('https://archim.bydomain/problem/' . $type, $problem['type'] ?? null);
+        Assert::assertSame($status, $problem['status'] ?? null);
+        Assert::assertSame($this->withParties($detail), $problem['detail'] ?? null);
+    }
+
+    #[Then('the parties found are :names')]
+    public function thePartiesFoundAre(string $names): void
+    {
+        $this->theStatusIs(200);
+        $found = array_map(static fn(array $party): string => (string) $party['name'], $this->body()['parties']);
+        Assert::assertSame($names === 'none' ? [] : explode(', ', $names), $found);
+    }
+
+    /** @param array<string, mixed> $body */
+    private function register(string $name, string $path, array $body): void
+    {
+        $this->send('POST', $path, new PyStringNode([json_encode($body, \JSON_THROW_ON_ERROR)], 0));
+        $this->remember($name);
+    }
+
+    private function remember(string $name): void
+    {
+        $this->theStatusIs(201);
+        $this->parties[$name] = (string) $this->body()['partyId'];
+    }
+
+    /** `{name}` of a party the scenario registered stands for its id. */
+    private function withParties(string $text): string
+    {
+        return preg_replace_callback('/\{([^{}"]+)\}/', function (array $match): string {
+            Assert::assertArrayHasKey($match[1], $this->parties, \sprintf('The scenario registered no party named %s', $match[1]));
+
+            return $this->parties[$match[1]];
+        }, $text) ?? $text;
+    }
+
+    private function response(): Response
+    {
+        return $this->response ?? throw new \LogicException('No request was sent');
+    }
+
+    /** @return array<string, mixed> */
+    private function body(): array
+    {
+        return self::json((string) $this->response()->getContent());
+    }
+
+    /** @return array<string, mixed> */
+    private static function json(string $json): array
+    {
+        $decoded = json_decode($json, true, 512, \JSON_THROW_ON_ERROR);
+        Assert::assertIsArray($decoded);
+
+        /** @var array<string, mixed> $decoded */
+        return $decoded;
+    }
+
+    private function checkAgainstDefinition(Request $request, Response $response): void
+    {
+        $validator = new ValidatorBuilder()->fromYamlFile((string) realpath(PartyContract::OPENAPI));
+        $psr = new PsrHttpFactory(new Psr17Factory(), new Psr17Factory(), new Psr17Factory(), new Psr17Factory());
+        $psrRequest = $psr->createRequest($request);
+        try {
+            $operation = $response->isSuccessful()
+                ? $validator->getServerRequestValidator()->validate($psrRequest)
+                : $this->operation($validator->getServerRequestValidator()->getSchema(), $request, $response);
+            if ($operation !== null) {
+                $validator->getResponseValidator()->validate($operation, $psr->createResponse($response));
+            }
+        } catch (ValidationFailed $failure) {
+            $reasons = [];
+            for ($error = $failure; $error !== null; $error = $error->getPrevious()) {
+                $reasons[] = $error->getMessage();
+            }
+            Assert::fail(\sprintf("%s %s does not follow Party's OpenAPI definition:\n%s\n%s", $request->getMethod(), $request->getRequestUri(), implode("\n", $reasons), (string) $response->getContent()));
+        }
+    }
+
+    /** `null` for a request to no operation of the definition, which can only be answered `404` or `405`. */
+    private function operation(\cebe\openapi\spec\OpenApi $definition, Request $request, Response $response): ?OperationAddress
+    {
+        $operations = new PathFinder($definition, $request->getPathInfo(), $request->getMethod())->search();
+        if ($operations === [] && \in_array($response->getStatusCode(), [Response::HTTP_NOT_FOUND, Response::HTTP_METHOD_NOT_ALLOWED], true)) {
+            return null;
+        }
+        Assert::assertCount(1, $operations, \sprintf("%s %s is not in Party's OpenAPI definition", $request->getMethod(), $request->getPathInfo()));
+
+        return $operations[0];
+    }
+
+    private function createDatabase(): void
+    {
+        if (self::$databaseExists) {
+            return;
+        }
+        $params = $this->connection->getParams();
+        $server = DriverManager::getConnection(['dbname' => 'postgres'] + $params);
+        $database = (string) ($params['dbname'] ?? BehatKernel::DATABASE);
+        if ($server->fetchOne('SELECT 1 FROM pg_database WHERE datname = ?', [$database]) === false) {
+            $server->executeStatement('CREATE DATABASE ' . $server->quoteSingleIdentifier($database));
+        }
+        $server->close();
+        self::$databaseExists = true;
+    }
+
+    /** @param array<string, mixed> $input */
+    private function console(array $input): void
+    {
+        $application = new Application($this->kernel);
+        $application->setAutoExit(false);
+        $output = new BufferedOutput();
+        Assert::assertSame(0, $application->run(new ArrayInput($input), $output), $output->fetch());
+    }
+}

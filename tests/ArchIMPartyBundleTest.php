@@ -25,6 +25,7 @@ use Psr\Container\ContainerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\HttpFoundation\Request;
 
 /** Party's bundle in a kernel, without a database: what the container holds and what Ecotone was configured with. */
 final class ArchIMPartyBundleTest extends TestCase
@@ -114,6 +115,22 @@ final class ArchIMPartyBundleTest extends TestCase
         $consumers = $output->fetch();
         self::assertStringContainsString('party.replies', $consumers);
         self::assertStringContainsString('master_data', $consumers);
+    }
+
+    #[Test]
+    public function party_s_api_answers_its_errors_as_problems(): void
+    {
+        $kernel = new PartyKernel();
+        $kernel->boot();
+
+        $response = $kernel->handle(Request::create('/party/v1/parties'));
+
+        self::assertSame(400, $response->getStatusCode());
+        self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
+        self::assertSame(
+            ['type' => 'https://archim.bydomain/problem/malformed-request', 'title' => 'Malformed request', 'status' => 400, 'detail' => 'Exactly one of name and registeredIdentifier is required'],
+            json_decode((string) $response->getContent(), true),
+        );
     }
 
     private static function container(PartyKernel $kernel): ContainerInterface

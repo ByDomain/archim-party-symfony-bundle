@@ -19,11 +19,15 @@ use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 /**
  * An application installing Party's bundle: the kernel of the bundle's tests, on the database of the integration tests
  * (`DATABASE_DSN`). `$config` adds or overrides extension configuration, by extension name; `$services` are the
- * application's own services (id => class), and its own Ecotone handlers live in `ArchIM\PartySymfonyBundle\App`.
+ * application's own services (id => class, autowired and autoconfigured), and its own Ecotone handlers live in
+ * `ArchIM\PartySymfonyBundle\App`. Its routes are the runtime's and Party's, imported as an application does.
  */
-final class PartyKernel extends Kernel
+class PartyKernel extends Kernel
 {
     use MicroKernelTrait;
+
+    /** Every kernel compiles its own container, so that the coverage of a bundle's wiring is each test's own. */
+    private readonly string $instance;
 
     /**
      * @param array<string, array<string, mixed>> $config
@@ -32,6 +36,7 @@ final class PartyKernel extends Kernel
     public function __construct(private readonly array $config = [], private readonly array $services = [])
     {
         parent::__construct('test', false);
+        $this->instance = bin2hex(random_bytes(8));
     }
 
     public static function databaseDsn(): string
@@ -81,15 +86,20 @@ final class PartyKernel extends Kernel
         }
         $services = $container->services();
         foreach ($this->services as $id => $class) {
-            $services->set($id, $class)->autowire();
+            $services->set($id, $class)->autowire()->autoconfigure();
         }
     }
 
-    protected function configureRoutes(RoutingConfigurator $routes): void {}
+    protected function configureRoutes(RoutingConfigurator $routes): void
+    {
+        $routes->import('@ArchIMRuntimeBundle/config/routes.php');
+        $routes->import('@ArchIMPartyBundle/config/routes.php');
+    }
 
     /**
-     * One directory per run and configuration: kernels configured differently do not share a container, and a run
-     * never boots a container compiled from the code of an earlier one. The run's directory is removed when it ends.
+     * One directory per run and kernel: no kernel boots a container compiled for another configuration or from the code
+     * of an earlier run, and the coverage of the bundles' wiring is attributed to every test that boots a kernel, as
+     * mutation testing needs. The run's directory is removed when it ends.
      */
     private function root(): string
     {
@@ -105,6 +115,6 @@ final class PartyKernel extends Kernel
             });
         }
 
-        return $run . '/' . hash('xxh128', serialize([$this->config, $this->services]));
+        return $run . '/' . $this->instance;
     }
 }
