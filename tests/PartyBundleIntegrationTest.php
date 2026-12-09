@@ -12,8 +12,10 @@ use ArchIM\Party\PublishedLanguage\Command\RegisterPerson;
 use ArchIM\Party\PublishedLanguage\PartyId;
 use ArchIM\Party\PublishedLanguage\PersonGateway;
 use ArchIM\PartySymfonyBundle\App\PartyKernel;
+use ArchIM\PartySymfonyBundle\App\Ping;
 use ArchIM\Testing\Kernel\ExceptionHandlers;
 use Doctrine\DBAL\Connection;
+use Ecotone\Modelling\CommandBus;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -76,6 +78,18 @@ final class PartyBundleIntegrationTest extends TestCase
         foreach ([PartyPersonalDataKeys::TABLE, PartiesProjection::PARTIES, PartiesProjection::NAMES, PartiesProjection::IDENTIFIERS] as $table) {
             self::assertNotNull($connection->fetchOne('SELECT to_regclass(?)', [$table]), $table);
         }
+    }
+
+    #[Test]
+    public function the_application_s_own_handlers_run_next_to_party_s(): void
+    {
+        // every command runs in a transaction on the kernel's connection, so even the application's own needs the database
+        $kernel = new PartyKernel(['ecotone' => ['namespaces' => ['ArchIM\PartySymfonyBundle\App']]], [Ping::class => Ping::class]);
+        $kernel->boot();
+        $commandBus = $kernel->getContainer()->get('test.service_container')->get(CommandBus::class);
+
+        self::assertInstanceOf(CommandBus::class, $commandBus);
+        self::assertSame('pong Party', $commandBus->sendWithRouting(Ping::ROUTING_KEY, 'Party'));
     }
 
     /** @param array<string, mixed> $input */

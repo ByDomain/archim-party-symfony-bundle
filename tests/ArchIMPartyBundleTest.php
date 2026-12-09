@@ -15,11 +15,9 @@ use ArchIM\Party\Infrastructure\PublicEvent\PartyHistory;
 use ArchIM\Party\PartyRelationship\PartyRelationshipDefiningPolicy\AlwaysAllowPartyRelationshipDefiningPolicy;
 use ArchIM\Party\PartyRelationship\PartyRelationshipDefiningPolicy\PartyRelationshipDefiningPolicy;
 use ArchIM\PartySymfonyBundle\App\PartyKernel;
-use ArchIM\PartySymfonyBundle\App\Ping;
 use ArchIM\PersonalData\DbalPersonalDataKeys;
 use ArchIM\PersonalData\PersonalDataKeys;
 use ArchIM\Testing\Kernel\ExceptionHandlers;
-use Ecotone\Modelling\CommandBus;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -116,15 +114,6 @@ final class ArchIMPartyBundleTest extends TestCase
         $consumers = $output->fetch();
         self::assertStringContainsString('party.replies', $consumers);
         self::assertStringContainsString('master_data', $consumers);
-    }
-
-    #[Test]
-    public function the_application_s_own_handlers_run_next_to_party_s(): void
-    {
-        $commandBus = self::container(new PartyKernel(['ecotone' => ['namespaces' => ['ArchIM\PartySymfonyBundle\App']]], [Ping::class => Ping::class]))->get(CommandBus::class);
-
-        self::assertInstanceOf(CommandBus::class, $commandBus);
-        self::assertSame('pong Party', $commandBus->sendWithRouting(Ping::ROUTING_KEY, 'Party'));
     }
 
     private static function container(PartyKernel $kernel): ContainerInterface
