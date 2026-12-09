@@ -7,8 +7,10 @@ namespace ArchIM\PartySymfonyBundle;
 use ArchIM\Messaging\Republication\RepublishableHistory;
 use ArchIM\Party\Infrastructure\PartyAssembly;
 use ArchIM\Party\Infrastructure\PersonalData\PartyPersonalDataKeys;
+use ArchIM\PartySymfonyBundle\Http\OrganizationNamesController;
 use ArchIM\PartySymfonyBundle\Http\PartiesController;
 use ArchIM\PartySymfonyBundle\Http\PartyRoutes;
+use ArchIM\PartySymfonyBundle\Http\PersonalDataController;
 use ArchIM\PartySymfonyBundle\Http\RegisteredIdentifiersController;
 use ArchIM\PartySymfonyBundle\Http\RegisteredParties;
 use ArchIM\PartySymfonyBundle\Http\RegistrationController;
@@ -92,7 +94,7 @@ final class ArchIMPartyBundle extends AbstractBundle
             ->tag(ArchIMRuntimeBundle::HISTORY_TAG);
 
         $services->set(RegisteredParties::class);
-        foreach ([RegistrationController::class, PartiesController::class, RolesController::class, RegisteredIdentifiersController::class] as $controller) {
+        foreach ([RegistrationController::class, PartiesController::class, RolesController::class, RegisteredIdentifiersController::class, PersonalDataController::class, OrganizationNamesController::class] as $controller) {
             $services->set($controller)->tag('controller.service_arguments');
         }
     }

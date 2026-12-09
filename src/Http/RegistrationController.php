@@ -99,8 +99,8 @@ final readonly class RegistrationController
     }
 
     /**
-     * Whether a party already registered has the organization's general name (one at a time), and how to register the
-     * organization.
+     * Whether a party already registered has the organization's general name, valid now (one at a time), and how to
+     * register the organization.
      *
      * @return array{\Closure(PartyRecord): bool, \Closure(list<Role>, list<RegisteredIdentifier>): void}
      */
@@ -110,9 +110,15 @@ final readonly class RegistrationController
         Assertion::notBlank(trim($name), 'name must not be blank');
 
         return [
-            static fn(PartyRecord $existing): bool => array_any($existing->names, static fn(PartyName $known): bool => $known->use === OrganizationNameUse::general->value && $known->name === $name),
+            fn(PartyRecord $existing): bool => array_any($existing->names, fn(PartyName $known): bool => $known->use === OrganizationNameUse::general->value && $known->name === $name && self::validAt($known, $this->parties->now())),
             fn(array $roles, array $identifiers) => $this->organizations->registerCompany(new RegisterCompany($party, [OrganizationName::of($name, OrganizationNameUse::general)], $this->parties->now(), $roles, $identifiers)),
         ];
+    }
+
+    /** A name ended at this very moment (by `DELETE …/names/{use}`) is no longer the organization's name. */
+    private static function validAt(PartyName $name, \DateTimeImmutable $now): bool
+    {
+        return ($name->validFrom === null || $name->validFrom <= $now) && ($name->validTo === null || $name->validTo > $now);
     }
 
     /** The id a client chooses for a new party is a UUID; anything else cannot be read. */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ArchIM\PartySymfonyBundle\Behat;
 
 use ArchIM\Contract\Party\PartyContract;
+use ArchIM\Party\Party;
 use ArchIM\Party\PublishedLanguage\PartyId;
 use Behat\Behat\Context\Context;
 use Behat\Gherkin\Node\PyStringNode;
@@ -144,6 +145,24 @@ final class PartyApiContext implements Context
         Assert::assertSame('https://archim.bydomain/problem/' . $type, $problem['type'] ?? null);
         Assert::assertSame($status, $problem['status'] ?? null);
         Assert::assertSame($this->withParties($detail), $problem['detail'] ?? null);
+    }
+
+    /** The `names` of the party answered, as JSON, whatever their order. */
+    #[Then("the party's names are:")]
+    public function thePartysNamesAre(PyStringNode $expected): void
+    {
+        $this->theStatusIs(200);
+        Assert::assertEqualsCanonicalizing(self::json('{"names": ' . $expected->getRaw() . '}')['names'], $this->body()['names']);
+    }
+
+    /** What Party recorded for the party: its events in the `party` stream. */
+    #[Then('Party recorded :count events for :name')]
+    public function partyRecorded(int $count, string $name): void
+    {
+        $stream = $this->connection->fetchOne('SELECT stream_name FROM event_streams WHERE real_stream_name = ?', [Party::STREAM]);
+        Assert::assertIsString($stream);
+        $recorded = (int) $this->connection->fetchOne(\sprintf('SELECT count(*) FROM %s WHERE metadata->>\'_aggregate_id\' = ?', $this->connection->quoteSingleIdentifier($stream)), [$this->withParties('{' . $name . '}')]);
+        Assert::assertSame($count, $recorded);
     }
 
     #[Then('the parties found are :names')]
