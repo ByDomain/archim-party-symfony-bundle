@@ -1,0 +1,52 @@
+{
+  "name": "archim/party-symfony-bundle",
+  "description": "Party in a Symfony kernel: its services and ports, its channels, its Doctrine migrations and its history to re-publish",
+  "type": "symfony-bundle",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/ByDomain/ArchIM",
+  "support": {
+    "issues": "https://github.com/ByDomain/ArchIM/issues",
+    "source": "https://github.com/ByDomain/ArchIM",
+    "docs": "https://github.com/ByDomain/ArchIM/tree/master/docs"
+  },
+  "require": {
+    "php": "^8.5",
+    "archim/messaging": "^0.1",
+    "archim/party": "^0.1",
+    "archim/personal-data": "^0.1",
+    "archim/runtime-symfony-bundle": "^0.1",
+    "beberlei/assert": "^3.3.2",
+    "doctrine/dbal": "^4.0",
+    "doctrine/migrations": "^3.9.5",
+    "ecotone/dbal": "^1.328.3",
+    "ecotone/ecotone": "^1.328.3",
+    "queue-interop/queue-interop": "^0.8.1",
+    "symfony/config": "^7.4 || ^8.0",
+    "symfony/dependency-injection": "^7.4 || ^8.0",
+    "symfony/http-kernel": "^7.4 || ^8.0"
+  },
+  "require-dev": {
+    "archim/testing": "^0.1",
+    "doctrine/doctrine-bundle": "^3.1",
+    "doctrine/doctrine-migrations-bundle": "^3.7 || ^4.0",
+    "ecotone/symfony-bundle": "^1.328.3",
+    "phpunit/phpunit": "^13.0",
+    "psr/container": "^2.0",
+    "symfony/console": "^7.4 || ^8.0",
+    "symfony/framework-bundle": "^7.4 || ^8.0",
+    "symfony/routing": "^7.4 || ^8.0"
+  },
+  "suggest": {
+    "doctrine/doctrine-migrations-bundle": "Runs Party's migrations (doctrine:migrations:migrate)"
+  },
+  "autoload": {
+    "psr-4": {
+      "ArchIM\\PartySymfonyBundle\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "ArchIM\\PartySymfonyBundle\\": "tests/"
+    }
+  }
+}
