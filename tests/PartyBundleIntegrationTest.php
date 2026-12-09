@@ -11,10 +11,12 @@ use ArchIM\Party\Person\PersonalData;
 use ArchIM\Party\PublishedLanguage\Command\RegisterPerson;
 use ArchIM\Party\PublishedLanguage\PartyId;
 use ArchIM\Party\PublishedLanguage\PersonGateway;
+use ArchIM\Party\ReadModel\PartyQueriesGateway;
 use ArchIM\PartySymfonyBundle\App\PartyKernel;
 use ArchIM\PartySymfonyBundle\App\Ping;
 use ArchIM\Testing\Kernel\ExceptionHandlers;
 use Doctrine\DBAL\Connection;
+use Ecotone\Messaging\Support\ConcurrencyException;
 use Ecotone\Modelling\CommandBus;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
@@ -60,6 +62,31 @@ final class PartyBundleIntegrationTest extends TestCase
         self::assertNotFalse($connection->fetchOne('SELECT 1 FROM ' . PartiesProjection::PARTIES . ' WHERE party_id = ?', [(string) $person]), 'projected');
         self::assertNotFalse($connection->fetchOne('SELECT 1 FROM ' . PartyPersonalDataKeys::TABLE . ' WHERE party_id = ?', [(string) $person]), 'sealed with a key in Party\'s own table');
         self::assertSame($outbox + 1, (int) $connection->fetchOne('SELECT count(*) FROM enqueue WHERE queue = ?', [OutboxConfig::CHANNEL]));
+    }
+
+    /**
+     * What `RegistrationController` relies on when two first registrations of one id run at once: the event store
+     * refuses the second with a `ConcurrencyException`, and the party registered first can be read right after.
+     */
+    #[Test]
+    public function a_second_registration_of_one_id_is_refused_by_the_event_store(): void
+    {
+        $kernel = new PartyKernel();
+        $kernel->boot();
+        $this->console($kernel, ['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]);
+        $this->console($kernel, ['command' => 'ecotone:migration:database:setup', '--initialize' => true]);
+        $container = $kernel->getContainer()->get('test.service_container');
+        $persons = $container->get(PersonGateway::class);
+        $person = PartyId::random();
+        $persons->register(new RegisterPerson($person, new PersonalData('Anna', 'First'), new \DateTimeImmutable('2026-12-09T10:00:00+00:00')));
+
+        try {
+            $persons->register(new RegisterPerson($person, new PersonalData('Anna', 'Second'), new \DateTimeImmutable('2026-12-09T10:00:01+00:00')));
+            self::fail('The second registration was not refused');
+        } catch (ConcurrencyException) {
+        }
+
+        self::assertSame('First', $container->get(PartyQueriesGateway::class)->party($person)?->lastName);
     }
 
     #[Test]

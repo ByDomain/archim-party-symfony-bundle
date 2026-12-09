@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ArchIM\PartySymfonyBundle\Behat;
 
 use ArchIM\Contract\Party\PartyContract;
+use ArchIM\Party\PublishedLanguage\PartyId;
 use Behat\Behat\Context\Context;
 use Behat\Gherkin\Node\PyStringNode;
 use Behat\Hook\BeforeScenario;
@@ -62,25 +63,25 @@ final class PartyApiContext implements Context
     public function aPersonIsRegistered(string $name): void
     {
         [$firstName, $lastName] = explode(' ', $name, 2);
-        $this->register($name, '/party/v1/persons', ['firstName' => $firstName, 'lastName' => $lastName]);
+        $this->register($name, ['kind' => 'person', 'firstName' => $firstName, 'lastName' => $lastName]);
     }
 
     #[Given('the person :name is registered with:')]
     public function aPersonIsRegisteredWith(string $name, PyStringNode $body): void
     {
-        $this->register($name, '/party/v1/persons', self::json($this->withParties($body->getRaw())));
+        $this->register($name, ['kind' => 'person', ...self::json($this->withParties($body->getRaw()))]);
     }
 
     #[Given('the organization :name is registered')]
     public function anOrganizationIsRegistered(string $name): void
     {
-        $this->register($name, '/party/v1/organizations', ['name' => $name]);
+        $this->register($name, ['kind' => 'organization', 'name' => $name]);
     }
 
     #[Given('the organization :name is registered with:')]
     public function anOrganizationIsRegisteredWith(string $name, PyStringNode $body): void
     {
-        $this->register($name, '/party/v1/organizations', self::json($this->withParties($body->getRaw())));
+        $this->register($name, ['kind' => 'organization', ...self::json($this->withParties($body->getRaw()))]);
     }
 
     #[When('I send a :method request to :path')]
@@ -97,18 +98,12 @@ final class PartyApiContext implements Context
         $this->checkAgainstDefinition($request, $this->response);
     }
 
-    #[When('I register the person :name with:')]
-    public function registerAPerson(string $name, PyStringNode $body): void
+    /** A party the scenario names gets its id when it is first mentioned: `{name}` in a path or a body stands for it. */
+    #[When('I register :name with:')]
+    public function registerAParty(string $name, PyStringNode $body): void
     {
-        $this->send('POST', '/party/v1/persons', $body);
-        $this->remember($name);
-    }
-
-    #[When('I register the organization :name with:')]
-    public function registerAnOrganization(string $name, PyStringNode $body): void
-    {
-        $this->send('POST', '/party/v1/organizations', $body);
-        $this->remember($name);
+        $this->name($name);
+        $this->send('PUT', \sprintf('/party/v1/parties/{%s}', $name), $body);
     }
 
     #[Then('the response status is :status')]
@@ -160,16 +155,16 @@ final class PartyApiContext implements Context
     }
 
     /** @param array<string, mixed> $body */
-    private function register(string $name, string $path, array $body): void
+    private function register(string $name, array $body): void
     {
-        $this->send('POST', $path, new PyStringNode([json_encode($body, \JSON_THROW_ON_ERROR)], 0));
-        $this->remember($name);
+        $this->registerAParty($name, new PyStringNode([json_encode($body, \JSON_THROW_ON_ERROR)], 0));
+        $this->theStatusIs(201);
     }
 
-    private function remember(string $name): void
+    /** The id of the party the scenario calls so, chosen the first time it is named. */
+    private function name(string $name): void
     {
-        $this->theStatusIs(201);
-        $this->parties[$name] = (string) $this->body()['partyId'];
+        $this->parties[$name] ??= (string) PartyId::random();
     }
 
     /** `{name}` of a party the scenario registered stands for its id. */

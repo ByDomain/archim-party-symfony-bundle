@@ -19,10 +19,9 @@ use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 return static function (RoutingConfigurator $routes): void {
     $api = $routes->collection('archim_party_')->prefix(PartyRoutes::PREFIX)->defaults(HttpApi::DEFAULTS);
 
-    $api->add('register_person', '/persons')->controller([RegistrationController::class, 'person'])->methods(['POST']);
-    $api->add('register_organization', '/organizations')->controller([RegistrationController::class, 'organization'])->methods(['POST']);
     $api->add('parties', '/parties')->controller([PartiesController::class, 'search'])->methods(['GET']);
     $api->add('party', '/parties/{partyId}')->controller([PartiesController::class, 'party'])->methods(['GET']);
+    $api->add('register', '/parties/{partyId}')->controller([RegistrationController::class, 'register'])->methods(['PUT']);
     $api->add('add_role', '/parties/{partyId}/roles/{role}')->controller([RolesController::class, 'add'])->methods(['PUT']);
     $api->add('remove_role', '/parties/{partyId}/roles/{role}')->controller([RolesController::class, 'remove'])->methods(['DELETE']);
     $api->add('add_registered_identifier', '/parties/{partyId}/registered-identifiers')->controller([RegisteredIdentifiersController::class, 'add'])->methods(['POST']);

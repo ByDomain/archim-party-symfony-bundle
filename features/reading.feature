@@ -101,4 +101,4 @@ Feature: Reading and finding parties
   Scenario: An operation is reached only with its method
     When I send a "PATCH" request to "/party/v1/parties/{Ewa Nowak}"
     Then the response is a 405 "about:blank" problem
-    And the response header "Allow" is "GET"
+    And the response header "Allow" is "GET, PUT"
