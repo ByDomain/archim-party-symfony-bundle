@@ -77,7 +77,7 @@ Feature: Registering parties
       """
       {"firstName": "Ewa", "lastName": "Nowak", "roles": ["owner"]}
       """
-    Then the response is a 422 "invalid-value" problem saying "Unknown role name: owner"
+    Then the response is a 400 "malformed-request" problem saying "Unknown role owner; the roles are active, client, head-office, removed, subsidiary, suspended, test-company"
     When I send a "GET" request to "/party/v1/parties?name=Nowak"
     Then the parties found are "none"
 

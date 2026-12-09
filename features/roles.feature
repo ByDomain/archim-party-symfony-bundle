@@ -52,7 +52,7 @@ Feature: Roles of a party
 
   Scenario: A role Party does not know is refused
     When I send a "PUT" request to "/party/v1/parties/{Ewa Nowak}/roles/owner"
-    Then the response is a 422 "invalid-value" problem saying "Unknown role name: owner"
+    Then the response is a 400 "malformed-request" problem saying "Unknown role owner; the roles are active, client, head-office, removed, subsidiary, suspended, test-company"
 
   Scenario: A party that is not registered is given no role
     When I send a "PUT" request to "/party/v1/parties/9b2c1d0e-3f4a-4b5c-8d6e-7f8091a2b3c4/roles/client"

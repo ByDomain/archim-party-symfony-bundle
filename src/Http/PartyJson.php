@@ -15,6 +15,7 @@ use ArchIM\Party\RegisteredIdentifier\RegisteredIdentifierType;
 use ArchIM\Party\RegisteredIdentifier\TaxNumber;
 use ArchIM\Party\RegisteredIdentifier\TextualRegisteredIdentifier;
 use ArchIM\Party\Roles\Role;
+use ArchIM\Party\Roles\RoleNameRegistry;
 use ArchIM\RuntimeSymfonyBundle\Http\HttpApi;
 use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
 use ArchIM\RuntimeSymfonyBundle\Http\MalformedRequest;
@@ -74,7 +75,17 @@ final class PartyJson
      */
     public static function roles(array $names): array
     {
-        return array_map(static fn(string $name): Role => Role::of($name), $names);
+        return array_map(self::role(...), $names);
+    }
+
+    /** A role is one of a closed list, the `Role` enum of the definition: another name cannot be read. */
+    public static function role(string $name): Role
+    {
+        if (!\in_array($name, RoleNameRegistry::names(), true)) {
+            throw new MalformedRequest(\sprintf('Unknown role %s; the roles are %s', $name, implode(', ', RoleNameRegistry::names())));
+        }
+
+        return Role::of($name);
     }
 
     /** @return list<RegisteredIdentifier> */

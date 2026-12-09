@@ -27,7 +27,7 @@ final readonly class RolesController
     public function add(string $partyId, string $role): Response
     {
         $party = $this->parties->named($partyId);
-        $add = new AddRole($party->partyId, Role::of($role), $this->parties->now());
+        $add = new AddRole($party->partyId, PartyJson::role($role), $this->parties->now());
         match ($party->kind) {
             PartyKind::PERSON => $this->persons->addRole($add),
             PartyKind::ORGANIZATION => $this->organizations->addRole($add),
@@ -39,7 +39,7 @@ final readonly class RolesController
     public function remove(string $partyId, string $role): Response
     {
         $party = $this->parties->named($partyId);
-        $remove = new RemoveRole($party->partyId, Role::of($role), $this->parties->now());
+        $remove = new RemoveRole($party->partyId, PartyJson::role($role), $this->parties->now());
         match ($party->kind) {
             PartyKind::PERSON => $this->persons->removeRole($remove),
             PartyKind::ORGANIZATION => $this->organizations->removeRole($remove),
