@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use ArchIM\PartySymfonyBundle\Http\AddressesController;
 use ArchIM\PartySymfonyBundle\Http\OrganizationNamesController;
 use ArchIM\PartySymfonyBundle\Http\PartiesController;
 use ArchIM\PartySymfonyBundle\Http\PartyRoutes;
@@ -30,6 +31,9 @@ return static function (RoutingConfigurator $routes): void {
     $api->add('erase_personal_data', '/parties/{partyId}/personal-data')->controller([PersonalDataController::class, 'erase'])->methods(['DELETE']);
     $api->add('define_organization_name', '/parties/{partyId}/names/{use}')->controller([OrganizationNamesController::class, 'define'])->methods(['PUT']);
     $api->add('invalidate_organization_name', '/parties/{partyId}/names/{use}')->controller([OrganizationNamesController::class, 'invalidate'])->methods(['DELETE']);
+    $api->add('addresses', '/parties/{partyId}/addresses')->controller([AddressesController::class, 'list'])->methods(['GET']);
+    $api->add('define_address', '/parties/{partyId}/addresses/{addressId}')->controller([AddressesController::class, 'define'])->methods(['PUT']);
+    $api->add('remove_address', '/parties/{partyId}/addresses/{addressId}')->controller([AddressesController::class, 'remove'])->methods(['DELETE']);
     $api->add('add_registered_identifier', '/parties/{partyId}/registered-identifiers')->controller([RegisteredIdentifiersController::class, 'add'])->methods(['POST']);
     $api->add('remove_registered_identifier', '/parties/{partyId}/registered-identifiers/{type}/{value}')
         ->controller([RegisteredIdentifiersController::class, 'remove'])

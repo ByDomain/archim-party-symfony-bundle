@@ -21,6 +21,7 @@ use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
 use ArchIM\RuntimeSymfonyBundle\Http\MalformedRequest;
 use ArchIM\Validity;
 use Assert\Assertion;
+use Symfony\Component\HttpFoundation\Request;
 
 /**
  * Party's published shapes in its HTTP API (`api/openapi.yaml` in `archim/party-contract`), mapped by hand both ways:
@@ -66,6 +67,21 @@ final class PartyJson
             'name' => $party->name,
             'roles' => $party->roles,
         ], $parties)];
+    }
+
+    /** The query parameters of a request, each a single value, read like the fields of a body. */
+    public static function query(Request $request): JsonBody
+    {
+        foreach ($request->query->all() as $parameter => $value) {
+            if (!\is_string($value)) {
+                throw new MalformedRequest(\sprintf('%s must be a single value', $parameter));
+            }
+        }
+
+        /** @var array<string, string> $parameters */
+        $parameters = $request->query->all();
+
+        return JsonBody::fromFields($parameters);
     }
 
     /**

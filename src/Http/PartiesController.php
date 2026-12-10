@@ -30,12 +30,8 @@ final readonly class PartiesController
 
     public function search(Request $request): JsonResponse
     {
+        PartyJson::query($request);
         $query = $request->query;
-        foreach ($query->all() as $parameter => $value) {
-            if (!\is_string($value)) {
-                throw new MalformedRequest(\sprintf('%s must be a single value', $parameter));
-            }
-        }
         $name = $query->get('name');
         $identifier = $query->get('registeredIdentifier');
         if (($name === null) === ($identifier === null)) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ArchIM\PartySymfonyBundle\Behat;
 
 use ArchIM\Contract\Party\PartyContract;
+use ArchIM\Party\Addresses;
 use ArchIM\Party\Party;
 use ArchIM\Party\PublishedLanguage\PartyId;
 use Behat\Behat\Context\Context;
@@ -159,10 +160,39 @@ final class PartyApiContext implements Context
     #[Then('Party recorded :count events for :name')]
     public function partyRecorded(int $count, string $name): void
     {
-        $stream = $this->connection->fetchOne('SELECT stream_name FROM event_streams WHERE real_stream_name = ?', [Party::STREAM]);
-        Assert::assertIsString($stream);
-        $recorded = (int) $this->connection->fetchOne(\sprintf('SELECT count(*) FROM %s WHERE metadata->>\'_aggregate_id\' = ?', $this->connection->quoteSingleIdentifier($stream)), [$this->withParties('{' . $name . '}')]);
-        Assert::assertSame($count, $recorded);
+        Assert::assertSame($count, $this->recorded(Party::STREAM, $name));
+    }
+
+    /** What Party recorded of the party's addresses: their events in the `addresses` stream. */
+    #[Then('Party recorded :count address events for :name')]
+    public function addressesRecorded(int $count, string $name): void
+    {
+        Assert::assertSame($count, $this->recorded(Addresses::STREAM, $name));
+    }
+
+    /** An e-mail, a GLN and two geo addresses, one valid only from 2027 (`addresses.feature`). */
+    #[Given('the party :name has the addresses of the first scenario')]
+    public function theFirstScenariosAddresses(string $name): void
+    {
+        $addresses = [
+            '0b8e3c1e-1111-4a6b-9c1d-000000000001' => ['type' => 'GEO', 'useTypes' => ['BILLING', 'MAILING'], 'details' => ['name' => 'Nowak i Synowie', 'street' => 'Długa', 'building' => '1', 'flat' => '2', 'city' => 'Kraków', 'zip' => '31-147', 'country' => 'PL']],
+            '0b8e3c1e-1111-4a6b-9c1d-000000000002' => ['type' => 'GEO', 'useTypes' => ['SHIPPING'], 'details' => ['name' => 'Magazyn', 'street' => 'Krótka', 'building' => '7', 'city' => 'Wieliczka', 'zip' => '32-020', 'country' => 'PL'], 'validFrom' => '2027-01-01T00:00:00+01:00'],
+            '0b8e3c1e-1111-4a6b-9c1d-000000000003' => ['type' => 'EMAIL', 'useTypes' => ['CONTACT'], 'details' => ['email' => 'biuro@example.com']],
+            '0b8e3c1e-1111-4a6b-9c1d-000000000004' => ['type' => 'GLN', 'details' => ['gln' => '5901234123457']],
+        ];
+        foreach ($addresses as $id => $address) {
+            $this->send('PUT', \sprintf('/party/v1/parties/{%s}/addresses/%s', $name, $id), new PyStringNode([json_encode($address, \JSON_THROW_ON_ERROR)], 0));
+            $this->theStatusIs(204);
+        }
+    }
+
+    /** The ids of the addresses listed, in their order. */
+    #[Then('the addresses found are :ids')]
+    public function theAddressesFoundAre(string $ids): void
+    {
+        $this->theStatusIs(200);
+        $found = array_map(static fn(array $address): string => (string) $address['addressId'], $this->body()['addresses']);
+        Assert::assertSame($ids === 'none' ? [] : explode(', ', $ids), $found);
     }
 
     #[Then('the parties found are :names')]
@@ -171,6 +201,14 @@ final class PartyApiContext implements Context
         $this->theStatusIs(200);
         $found = array_map(static fn(array $party): string => (string) $party['name'], $this->body()['parties']);
         Assert::assertSame($names === 'none' ? [] : explode(', ', $names), $found);
+    }
+
+    private function recorded(string $stream, string $name): int
+    {
+        $table = $this->connection->fetchOne('SELECT stream_name FROM event_streams WHERE real_stream_name = ?', [$stream]);
+        Assert::assertIsString($table);
+
+        return (int) $this->connection->fetchOne(\sprintf('SELECT count(*) FROM %s WHERE metadata->>\'_aggregate_id\' = ?', $this->connection->quoteSingleIdentifier($table)), [$this->withParties('{' . $name . '}')]);
     }
 
     /** @param array<string, mixed> $body */
