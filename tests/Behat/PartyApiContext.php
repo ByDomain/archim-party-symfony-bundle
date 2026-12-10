@@ -208,7 +208,7 @@ final class PartyApiContext implements Context
         $table = $this->connection->fetchOne('SELECT stream_name FROM event_streams WHERE real_stream_name = ?', [$stream]);
         Assert::assertIsString($table);
 
-        return (int) $this->connection->fetchOne(\sprintf('SELECT count(*) FROM %s WHERE metadata->>\'_aggregate_id\' = ?', $this->connection->quoteSingleIdentifier($table)), [$this->withParties('{' . $name . '}')]);
+        return (int) $this->connection->fetchOne(\sprintf('SELECT count(*) FROM %s WHERE metadata->>\'_aggregate_id\' = ?', self::identifier($table)), [$this->withParties('{' . $name . '}')]);
     }
 
     /** @param array<string, mixed> $body */
@@ -243,6 +243,12 @@ final class PartyApiContext implements Context
     private function body(): array
     {
         return self::json((string) $this->response()->getContent());
+    }
+
+    /** A PostgreSQL identifier, quoted as every DBAL 4 release can (`quoteSingleIdentifier()` came only with 4.3). */
+    private static function identifier(string $name): string
+    {
+        return '"' . str_replace('"', '""', $name) . '"';
     }
 
     /** @return array<string, mixed> */
@@ -297,7 +303,7 @@ final class PartyApiContext implements Context
         $server = DriverManager::getConnection(['dbname' => 'postgres'] + $params);
         $database = (string) ($params['dbname'] ?? BehatKernel::DATABASE);
         if ($server->fetchOne('SELECT 1 FROM pg_database WHERE datname = ?', [$database]) === false) {
-            $server->executeStatement('CREATE DATABASE ' . $server->quoteSingleIdentifier($database));
+            $server->executeStatement('CREATE DATABASE ' . self::identifier($database));
         }
         $server->close();
         self::$databaseExists = true;
