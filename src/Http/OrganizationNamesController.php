@@ -11,6 +11,7 @@ use ArchIM\Party\PublishedLanguage\Command\InvalidateOrganizationName;
 use ArchIM\Party\PublishedLanguage\OrganizationGateway;
 use ArchIM\Party\ReadModel\PartyKind;
 use ArchIM\Party\ReadModel\PartyRecord;
+use ArchIM\RuntimeSymfonyBundle\Http\ConcurrentChange;
 use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
 use ArchIM\RuntimeSymfonyBundle\Http\MalformedRequest;
 use ArchIM\Validity;
@@ -40,7 +41,7 @@ final readonly class OrganizationNamesController
         $name = $body->string('name');
         Assertion::notBlank(trim($name), 'name must not be blank');
         $validity = Validity::between($body->optionalMoment('validFrom'), $body->optionalMoment('validTo'));
-        $this->organizations->setOrganizationName(new DefineOrganizationName($organization->partyId, OrganizationName::of($name, $nameUse, $validity), $this->parties->now()));
+        ConcurrentChange::retried(fn() => $this->organizations->setOrganizationName(new DefineOrganizationName($organization->partyId, OrganizationName::of($name, $nameUse, $validity), $this->parties->now())));
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
@@ -49,7 +50,7 @@ final readonly class OrganizationNamesController
     {
         $organization = $this->organization($partyId);
         $now = $this->parties->now();
-        $this->organizations->invalidateOrganizationName(new InvalidateOrganizationName($organization->partyId, self::use($use), $now, $now));
+        ConcurrentChange::retried(fn() => $this->organizations->invalidateOrganizationName(new InvalidateOrganizationName($organization->partyId, self::use($use), $now, $now)));
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

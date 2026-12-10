@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace ArchIM\PartySymfonyBundle;
 
 use ArchIM\Messaging\Outbox\OutboxConfig;
+use ArchIM\Party\Capability\Capability;
+use ArchIM\Party\Capability\CapabilityDefiningPolicy\CapabilityDefiningPolicy;
 use ArchIM\Party\Infrastructure\PersonalData\PartyPersonalDataKeys;
 use ArchIM\Party\Infrastructure\ReadModel\AddressesProjection;
 use ArchIM\Party\Infrastructure\ReadModel\PartiesProjection;
 use ArchIM\Party\Infrastructure\ReadModel\RelationshipsProjection;
 use ArchIM\Party\Person\PersonalData;
+use ArchIM\Party\PublishedLanguage\CapabilitiesGateway;
+use ArchIM\Party\PublishedLanguage\CapabilityId;
 use ArchIM\Party\PublishedLanguage\Command\RegisterPerson;
 use ArchIM\Party\PublishedLanguage\PartyId;
 use ArchIM\Party\PublishedLanguage\PersonGateway;
 use ArchIM\Party\ReadModel\PartyQueriesGateway;
+use ArchIM\PartySymfonyBundle\App\CapabilityAddedMeanwhile;
 use ArchIM\PartySymfonyBundle\App\PartyKernel;
 use ArchIM\PartySymfonyBundle\App\Ping;
 use ArchIM\Testing\Kernel\ExceptionHandlers;
@@ -27,6 +32,8 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 #[Group('integration')]
 /**
@@ -90,6 +97,43 @@ final class PartyBundleIntegrationTest extends TestCase
         }
 
         self::assertSame('First', $container->get(PartyQueriesGateway::class)->party($person)?->lastName);
+    }
+
+    /**
+     * What every change of Party's API relies on: two requests changing one party's capabilities at once (other ids)
+     * both load its capabilities, the event store refuses the one that stores second, and the API carries it out again,
+     * on top of the other.
+     */
+    #[Test]
+    public function a_change_refused_for_another_made_meanwhile_is_carried_out_again(): void
+    {
+        $kernel = new PartyKernel(services: [CapabilityDefiningPolicy::class => CapabilityAddedMeanwhile::class]);
+        $kernel->boot();
+        $this->console($kernel, ['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]);
+        $this->console($kernel, ['command' => 'ecotone:migration:database:setup', '--initialize' => true]);
+        $party = PartyId::random();
+        $kernel->getContainer()->get('test.service_container')->get(PersonGateway::class)
+            ->register(new RegisterPerson($party, new PersonalData('Anna', 'Nowak'), new \DateTimeImmutable('2026-12-09T10:00:00+00:00')));
+        [$first, $meanwhile] = [CapabilityId::random(), CapabilityId::random()];
+        $other = new PartyKernel(); // another request, another process: its own connection and transaction
+        $other->boot();
+        CapabilityAddedMeanwhile::$meanwhile = static function () use ($other, $party, $meanwhile): void {
+            self::assertSame(201, self::put($other, $party, $meanwhile, 'PL-SL')->getStatusCode());
+        };
+
+        $response = self::put($kernel, $party, $first, 'PL-MA');
+
+        self::assertNull(CapabilityAddedMeanwhile::$meanwhile, 'the other addition did not happen meanwhile');
+        self::assertSame(201, $response->getStatusCode(), (string) $response->getContent());
+        $held = array_map(static fn(Capability $capability): string => (string) $capability->id, $kernel->getContainer()->get('test.service_container')->get(CapabilitiesGateway::class)->capabilitiesOf($party));
+        self::assertEqualsCanonicalizing([(string) $first, (string) $meanwhile], $held);
+    }
+
+    private static function put(PartyKernel $kernel, PartyId $party, CapabilityId $capability, string $location): Response
+    {
+        $body = json_encode(['type' => 'SERVICE', 'scopes' => [['scopeType' => 'LOCATION', 'data' => ['locations' => [$location]]]]], \JSON_THROW_ON_ERROR);
+
+        return $kernel->handle(Request::create(\sprintf('/party/v1/parties/%s/capabilities/%s', $party, $capability), 'PUT', server: ['CONTENT_TYPE' => 'application/json'], content: $body));
     }
 
     #[Test]

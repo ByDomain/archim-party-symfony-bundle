@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use ArchIM\PartySymfonyBundle\Http\AddressesController;
+use ArchIM\PartySymfonyBundle\Http\CapabilitiesController;
 use ArchIM\PartySymfonyBundle\Http\OrganizationNamesController;
 use ArchIM\PartySymfonyBundle\Http\PartiesController;
 use ArchIM\PartySymfonyBundle\Http\PartyRoutes;
@@ -35,6 +36,10 @@ return static function (RoutingConfigurator $routes): void {
     $api->add('addresses', '/parties/{partyId}/addresses')->controller([AddressesController::class, 'list'])->methods(['GET']);
     $api->add('define_address', '/parties/{partyId}/addresses/{addressId}')->controller([AddressesController::class, 'define'])->methods(['PUT']);
     $api->add('remove_address', '/parties/{partyId}/addresses/{addressId}')->controller([AddressesController::class, 'remove'])->methods(['DELETE']);
+    $api->add('capabilities', '/parties/{partyId}/capabilities')->controller([CapabilitiesController::class, 'list'])->methods(['GET']);
+    $api->add('capability', '/parties/{partyId}/capabilities/{capabilityId}')->controller([CapabilitiesController::class, 'capability'])->methods(['GET']);
+    $api->add('add_capability', '/parties/{partyId}/capabilities/{capabilityId}')->controller([CapabilitiesController::class, 'add'])->methods(['PUT']);
+    $api->add('end_capability', '/parties/{partyId}/capabilities/{capabilityId}')->controller([CapabilitiesController::class, 'end'])->methods(['DELETE']);
     $api->add('relationships', '/relationships')->controller([RelationshipsController::class, 'find'])->methods(['GET']);
     $api->add('relationship', '/relationships/{relationshipId}')->controller([RelationshipsController::class, 'relationship'])->methods(['GET']);
     $api->add('add_relationship', '/relationships/{relationshipId}')->controller([RelationshipsController::class, 'add'])->methods(['PUT']);

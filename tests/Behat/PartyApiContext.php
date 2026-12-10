@@ -6,6 +6,7 @@ namespace ArchIM\PartySymfonyBundle\Behat;
 
 use ArchIM\Contract\Party\PartyContract;
 use ArchIM\Party\Addresses;
+use ArchIM\Party\Capabilities;
 use ArchIM\Party\Party;
 use ArchIM\Party\PartyRelationship;
 use ArchIM\Party\PublishedLanguage\PartyId;
@@ -199,6 +200,22 @@ final class PartyApiContext implements Context
     {
         $this->theStatusIs(200);
         $found = array_map(static fn(array $address): string => (string) $address['addressId'], $this->body()['addresses']);
+        Assert::assertSame($ids === 'none' ? [] : explode(', ', $ids), $found);
+    }
+
+    /** What Party recorded of the party's capabilities: their events in the `capabilities` stream. */
+    #[Then('Party recorded :count capability events for :name')]
+    public function capabilitiesRecorded(int $count, string $name): void
+    {
+        Assert::assertSame($count, $this->recorded(Capabilities::STREAM, $name));
+    }
+
+    /** The ids of the capabilities listed, in their order. */
+    #[Then('the capabilities found are :ids')]
+    public function theCapabilitiesFoundAre(string $ids): void
+    {
+        $this->theStatusIs(200);
+        $found = array_map(static fn(array $capability): string => (string) $capability['capabilityId'], $this->body()['capabilities']);
         Assert::assertSame($ids === 'none' ? [] : explode(', ', $ids), $found);
     }
 

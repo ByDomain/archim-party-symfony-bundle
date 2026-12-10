@@ -14,6 +14,7 @@ use ArchIM\Party\ReadModel\FindRelationships;
 use ArchIM\Party\ReadModel\PartyQueriesGateway;
 use ArchIM\Party\ReadModel\PartyRelationshipRecord;
 use ArchIM\Party\Roles\PartyRole;
+use ArchIM\RuntimeSymfonyBundle\Http\ConcurrentChange;
 use ArchIM\RuntimeSymfonyBundle\Http\Conflict;
 use ArchIM\RuntimeSymfonyBundle\Http\HttpApi;
 use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
@@ -98,7 +99,7 @@ final readonly class RelationshipsController
     {
         $existing = $this->existing($relationshipId);
         $now = $this->parties->now();
-        $this->relationships->invalidatePartyRelationship(new InvalidatePartyRelationship($existing->relationshipId, $now, $now));
+        ConcurrentChange::retried(fn() => $this->relationships->invalidatePartyRelationship(new InvalidatePartyRelationship($existing->relationshipId, $now, $now)));
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

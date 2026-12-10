@@ -22,6 +22,7 @@ use ArchIM\Party\PublishedLanguage\PartyId;
 use ArchIM\Party\ReadModel\AddressRecord;
 use ArchIM\Party\ReadModel\FindAddresses;
 use ArchIM\Party\ReadModel\PartyQueriesGateway;
+use ArchIM\RuntimeSymfonyBundle\Http\ConcurrentChange;
 use ArchIM\RuntimeSymfonyBundle\Http\HttpApi;
 use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
 use ArchIM\RuntimeSymfonyBundle\Http\MalformedRequest;
@@ -75,7 +76,7 @@ final readonly class AddressesController
         $validity = Validity::between($body->optionalMoment('validFrom'), $body->optionalMoment('validTo'));
         $address = self::of($type, $id, $party, $body->object('details'), $useTypes, $validity);
 
-        $this->addresses->defineAddress(new DefineAddress($party, $address, $this->parties->now()));
+        ConcurrentChange::retried(fn() => $this->addresses->defineAddress(new DefineAddress($party, $address, $this->parties->now())));
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
@@ -84,7 +85,7 @@ final readonly class AddressesController
     {
         $party = $this->parties->named($partyId)->partyId;
         $id = self::addressId($addressId, static fn(): NotFoundHttpException => new NotFoundHttpException(\sprintf('Party %s has no address %s', $partyId, $addressId)));
-        $this->addresses->removeAddress(new RemoveAddress($party, $id, $this->parties->now()));
+        ConcurrentChange::retried(fn() => $this->addresses->removeAddress(new RemoveAddress($party, $id, $this->parties->now())));
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

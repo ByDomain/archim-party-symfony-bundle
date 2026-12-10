@@ -9,6 +9,7 @@ use ArchIM\Party\PublishedLanguage\Command\RemoveRegisteredIdentifier;
 use ArchIM\Party\PublishedLanguage\OrganizationGateway;
 use ArchIM\Party\PublishedLanguage\PersonGateway;
 use ArchIM\Party\ReadModel\PartyKind;
+use ArchIM\RuntimeSymfonyBundle\Http\ConcurrentChange;
 use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -29,10 +30,10 @@ final readonly class RegisteredIdentifiersController
     {
         $party = $this->parties->named($partyId);
         $add = new AddRegisteredIdentifier($party->partyId, PartyJson::registeredIdentifier(JsonBody::of($request)), $this->parties->now());
-        match ($party->kind) {
+        ConcurrentChange::retried(fn() => match ($party->kind) {
             PartyKind::PERSON => $this->persons->addRegisteredIdentifier($add),
             PartyKind::ORGANIZATION => $this->organizations->addRegisteredIdentifier($add),
-        };
+        });
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
@@ -42,10 +43,10 @@ final readonly class RegisteredIdentifiersController
         $party = $this->parties->named($partyId);
         $identifier = PartyJson::registeredIdentifier(JsonBody::fromFields(['type' => $type, 'value' => $value]));
         $remove = new RemoveRegisteredIdentifier($party->partyId, $identifier, $this->parties->now());
-        match ($party->kind) {
+        ConcurrentChange::retried(fn() => match ($party->kind) {
             PartyKind::PERSON => $this->persons->removeRegisteredIdentifier($remove),
             PartyKind::ORGANIZATION => $this->organizations->removeRegisteredIdentifier($remove),
-        };
+        });
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

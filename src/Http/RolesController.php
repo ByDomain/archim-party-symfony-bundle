@@ -10,6 +10,7 @@ use ArchIM\Party\PublishedLanguage\OrganizationGateway;
 use ArchIM\Party\PublishedLanguage\PersonGateway;
 use ArchIM\Party\ReadModel\PartyKind;
 use ArchIM\Party\Roles\Role;
+use ArchIM\RuntimeSymfonyBundle\Http\ConcurrentChange;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -28,10 +29,10 @@ final readonly class RolesController
     {
         $party = $this->parties->named($partyId);
         $add = new AddRole($party->partyId, PartyJson::role($role), $this->parties->now());
-        match ($party->kind) {
+        ConcurrentChange::retried(fn() => match ($party->kind) {
             PartyKind::PERSON => $this->persons->addRole($add),
             PartyKind::ORGANIZATION => $this->organizations->addRole($add),
-        };
+        });
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
@@ -40,10 +41,10 @@ final readonly class RolesController
     {
         $party = $this->parties->named($partyId);
         $remove = new RemoveRole($party->partyId, PartyJson::role($role), $this->parties->now());
-        match ($party->kind) {
+        ConcurrentChange::retried(fn() => match ($party->kind) {
             PartyKind::PERSON => $this->persons->removeRole($remove),
             PartyKind::ORGANIZATION => $this->organizations->removeRole($remove),
-        };
+        });
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

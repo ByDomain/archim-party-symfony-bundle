@@ -10,6 +10,7 @@ use ArchIM\Party\PublishedLanguage\Command\UpdatePersonalData;
 use ArchIM\Party\PublishedLanguage\PersonGateway;
 use ArchIM\Party\ReadModel\PartyKind;
 use ArchIM\Party\ReadModel\PartyRecord;
+use ArchIM\RuntimeSymfonyBundle\Http\ConcurrentChange;
 use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
 use Assert\Assertion;
 use Symfony\Component\HttpFoundation\Request;
@@ -36,7 +37,7 @@ final readonly class PersonalDataController
         $lastName = $body->string('lastName');
         Assertion::notBlank(trim($firstName), 'firstName must not be blank');
         Assertion::notBlank(trim($lastName), 'lastName must not be blank');
-        $this->persons->updatePersonalData(new UpdatePersonalData($person->partyId, new PersonalData($firstName, $lastName), $this->parties->now()));
+        ConcurrentChange::retried(fn() => $this->persons->updatePersonalData(new UpdatePersonalData($person->partyId, new PersonalData($firstName, $lastName), $this->parties->now())));
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
@@ -44,7 +45,7 @@ final readonly class PersonalDataController
     public function erase(string $partyId): Response
     {
         $person = $this->person($partyId);
-        $this->persons->erasePersonalData(new ErasePersonalData($person->partyId, $this->parties->now()));
+        ConcurrentChange::retried(fn() => $this->persons->erasePersonalData(new ErasePersonalData($person->partyId, $this->parties->now())));
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
