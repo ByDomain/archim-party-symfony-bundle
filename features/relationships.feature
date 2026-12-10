@@ -206,7 +206,7 @@ Feature: Relationships between parties
       """
     When I send a "DELETE" request to "/party/v1/relationships/0b8e3c1e-2222-4a6b-9c1d-000000000001"
     Then Party recorded 2 events for the relationship "0b8e3c1e-2222-4a6b-9c1d-000000000001"
-    # an end is inclusive (open questions): valid at the instant it starts, at no moment after it
+    # the end of a validity is inclusive: valid at the instant it starts, at no moment after it
     When I send a "GET" request to "/party/v1/relationships?partyId={Nowak i Synowie}&validAt=2027-01-01T00:00:00Z"
     Then the relationships found are "0b8e3c1e-2222-4a6b-9c1d-000000000001"
     When I send a "GET" request to "/party/v1/relationships?partyId={Nowak i Synowie}&validAt=2027-01-01T00:00:00.000001Z"

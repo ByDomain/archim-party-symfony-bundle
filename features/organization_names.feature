@@ -78,13 +78,24 @@ Feature: An organization's names
       [{"name": "Nowak i Synowie", "use": "general", "validFrom": null, "validTo": null}]
       """
 
-  Scenario: An organization whose general name was ended cannot be registered again under it
-    When I send a "DELETE" request to "/party/v1/parties/{Nowak i Synowie}/names/general"
+  Scenario: An organization whose general name has ended cannot be registered again under it
+    When I send a "PUT" request to "/party/v1/parties/{Nowak i Synowie}/names/general" with body:
+      """
+      {"name": "Nowak i Synowie", "validTo": "2026-12-01T09:59:59.999999+00:00"}
+      """
     And I register "Nowak i Synowie" with:
       """
       {"kind": "organization", "name": "Nowak i Synowie"}
       """
     Then the response is a 409 "conflict" problem saying "Party {Nowak i Synowie} is already registered with other data"
+
+  Scenario: A name ended at this very moment is still the organization's name at it, as the end of a validity is inclusive
+    When I send a "DELETE" request to "/party/v1/parties/{Nowak i Synowie}/names/general"
+    And I register "Nowak i Synowie" with:
+      """
+      {"kind": "organization", "name": "Nowak i Synowie"}
+      """
+    Then the response status is 200
 
   Scenario: An organization cannot be registered again under a general name that starts later
     When I send a "PUT" request to "/party/v1/parties/{Nowak i Synowie}/names/general" with body:

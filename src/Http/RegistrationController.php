@@ -115,10 +115,10 @@ final readonly class RegistrationController
         ];
     }
 
-    /** A name ended at this very moment (by `DELETE …/names/{use}`) is no longer the organization's name. */
+    /** Both ends of a name's validity are inclusive: a name ended at this very moment is still valid at it. */
     private static function validAt(PartyName $name, \DateTimeImmutable $now): bool
     {
-        return ($name->validFrom === null || $name->validFrom <= $now) && ($name->validTo === null || $name->validTo > $now);
+        return ($name->validFrom === null || $name->validFrom <= $now) && ($name->validTo === null || $name->validTo >= $now);
     }
 
     /** The id a client chooses for a new party is a UUID; anything else cannot be read. */
