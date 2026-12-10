@@ -8,6 +8,7 @@ use ArchIM\Messaging\Outbox\OutboxConfig;
 use ArchIM\Party\Infrastructure\PersonalData\PartyPersonalDataKeys;
 use ArchIM\Party\Infrastructure\ReadModel\AddressesProjection;
 use ArchIM\Party\Infrastructure\ReadModel\PartiesProjection;
+use ArchIM\Party\Infrastructure\ReadModel\RelationshipsProjection;
 use ArchIM\Party\Person\PersonalData;
 use ArchIM\Party\PublishedLanguage\Command\RegisterPerson;
 use ArchIM\Party\PublishedLanguage\PartyId;
@@ -19,6 +20,7 @@ use ArchIM\Testing\Kernel\ExceptionHandlers;
 use Doctrine\DBAL\Connection;
 use Ecotone\Messaging\Support\ConcurrencyException;
 use Ecotone\Modelling\CommandBus;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -98,33 +100,41 @@ final class PartyBundleIntegrationTest extends TestCase
         /** @var Connection $connection */
         $connection = $kernel->getContainer()->get('test.service_container')->get('doctrine.dbal.default_connection');
         $this->console($kernel, ['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]);
-        $connection->executeStatement('DROP TABLE IF EXISTS ' . implode(', ', [PartyPersonalDataKeys::TABLE, PartiesProjection::PARTIES, PartiesProjection::NAMES, PartiesProjection::IDENTIFIERS, AddressesProjection::TABLE]) . ' CASCADE');
+        $connection->executeStatement('DROP TABLE IF EXISTS ' . implode(', ', [PartyPersonalDataKeys::TABLE, PartiesProjection::PARTIES, PartiesProjection::NAMES, PartiesProjection::IDENTIFIERS, AddressesProjection::TABLE, RelationshipsProjection::TABLE]) . ' CASCADE');
         $connection->executeStatement("DELETE FROM doctrine_migration_versions WHERE version LIKE 'ArchIM%PartySymfonyBundle%'");
 
         // a later deployment: another process, so another kernel; Doctrine freezes a migration once it has run, and
         // never runs one twice in a process
         $this->console(new PartyKernel(), ['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]);
 
-        foreach ([PartyPersonalDataKeys::TABLE, PartiesProjection::PARTIES, PartiesProjection::NAMES, PartiesProjection::IDENTIFIERS, AddressesProjection::TABLE] as $table) {
+        foreach ([PartyPersonalDataKeys::TABLE, PartiesProjection::PARTIES, PartiesProjection::NAMES, PartiesProjection::IDENTIFIERS, AddressesProjection::TABLE, RelationshipsProjection::TABLE] as $table) {
             self::assertNotNull($connection->fetchOne('SELECT to_regclass(?)', [$table]), $table);
         }
     }
 
-    /** A deployment that ran the first migration gets the addresses' table from the one that follows. */
+    /** @return iterable<string, array{string, string}> */
+    public static function tablesOfTheirOwnMigrations(): iterable
+    {
+        yield 'addresses' => [AddressesProjection::TABLE, 'Version20261210000000'];
+        yield 'relationships' => [RelationshipsProjection::TABLE, 'Version20261211000000'];
+    }
+
+    /** A deployment that ran the first migration gets a table read by the HTTP API from a migration that follows. */
     #[Test]
-    public function the_addresses_table_comes_with_its_own_migration(): void
+    #[DataProvider('tablesOfTheirOwnMigrations')]
+    public function a_table_comes_with_its_own_migration(string $table, string $version): void
     {
         $kernel = new PartyKernel();
         $kernel->boot();
         /** @var Connection $connection */
         $connection = $kernel->getContainer()->get('test.service_container')->get('doctrine.dbal.default_connection');
         $this->console($kernel, ['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]);
-        $connection->executeStatement('DROP TABLE IF EXISTS ' . AddressesProjection::TABLE . ' CASCADE');
-        $connection->executeStatement("DELETE FROM doctrine_migration_versions WHERE version LIKE 'ArchIM%PartySymfonyBundle%Version20261210000000'");
+        $connection->executeStatement('DROP TABLE IF EXISTS ' . $table . ' CASCADE');
+        $connection->executeStatement('DELETE FROM doctrine_migration_versions WHERE version LIKE ?', ['ArchIM%PartySymfonyBundle%' . $version]);
 
         $this->console(new PartyKernel(), ['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]);
 
-        self::assertNotNull($connection->fetchOne('SELECT to_regclass(?)', [AddressesProjection::TABLE]));
+        self::assertNotNull($connection->fetchOne('SELECT to_regclass(?)', [$table]));
     }
 
     #[Test]

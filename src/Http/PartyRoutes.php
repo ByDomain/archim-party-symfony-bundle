@@ -9,4 +9,5 @@ final class PartyRoutes
 {
     public const string PREFIX = '/party/v1';
     public const string PARTY = 'archim_party_party';
+    public const string RELATIONSHIP = 'archim_party_relationship';
 }

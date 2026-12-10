@@ -9,6 +9,7 @@ use ArchIM\PartySymfonyBundle\Http\PartyRoutes;
 use ArchIM\PartySymfonyBundle\Http\PersonalDataController;
 use ArchIM\PartySymfonyBundle\Http\RegisteredIdentifiersController;
 use ArchIM\PartySymfonyBundle\Http\RegistrationController;
+use ArchIM\PartySymfonyBundle\Http\RelationshipsController;
 use ArchIM\PartySymfonyBundle\Http\RolesController;
 use ArchIM\RuntimeSymfonyBundle\Http\HttpApi;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
@@ -34,6 +35,10 @@ return static function (RoutingConfigurator $routes): void {
     $api->add('addresses', '/parties/{partyId}/addresses')->controller([AddressesController::class, 'list'])->methods(['GET']);
     $api->add('define_address', '/parties/{partyId}/addresses/{addressId}')->controller([AddressesController::class, 'define'])->methods(['PUT']);
     $api->add('remove_address', '/parties/{partyId}/addresses/{addressId}')->controller([AddressesController::class, 'remove'])->methods(['DELETE']);
+    $api->add('relationships', '/relationships')->controller([RelationshipsController::class, 'find'])->methods(['GET']);
+    $api->add('relationship', '/relationships/{relationshipId}')->controller([RelationshipsController::class, 'relationship'])->methods(['GET']);
+    $api->add('add_relationship', '/relationships/{relationshipId}')->controller([RelationshipsController::class, 'add'])->methods(['PUT']);
+    $api->add('end_relationship', '/relationships/{relationshipId}')->controller([RelationshipsController::class, 'end'])->methods(['DELETE']);
     $api->add('add_registered_identifier', '/parties/{partyId}/registered-identifiers')->controller([RegisteredIdentifiersController::class, 'add'])->methods(['POST']);
     $api->add('remove_registered_identifier', '/parties/{partyId}/registered-identifiers/{type}/{value}')
         ->controller([RegisteredIdentifiersController::class, 'remove'])

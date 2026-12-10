@@ -7,6 +7,7 @@ namespace ArchIM\PartySymfonyBundle\Behat;
 use ArchIM\Contract\Party\PartyContract;
 use ArchIM\Party\Addresses;
 use ArchIM\Party\Party;
+use ArchIM\Party\PartyRelationship;
 use ArchIM\Party\PublishedLanguage\PartyId;
 use Behat\Behat\Context\Context;
 use Behat\Gherkin\Node\PyStringNode;
@@ -121,6 +122,12 @@ final class PartyApiContext implements Context
     }
 
     /** The whole body, as JSON: objects compared whatever the order of their members, lists in their order. */
+    #[Then('the response has no :header header')]
+    public function theHeaderIsNotThere(string $header): void
+    {
+        Assert::assertFalse($this->response()->headers->has($header), $header);
+    }
+
     #[Then('the response body is:')]
     public function theBodyIs(PyStringNode $expected): void
     {
@@ -195,6 +202,22 @@ final class PartyApiContext implements Context
         Assert::assertSame($ids === 'none' ? [] : explode(', ', $ids), $found);
     }
 
+    /** What Party recorded of a relationship: its events in the `party_relationship` stream. */
+    #[Then('Party recorded :count events for the relationship :id')]
+    public function relationshipRecorded(int $count, string $id): void
+    {
+        Assert::assertSame($count, $this->recordedFor(PartyRelationship::STREAM, $id));
+    }
+
+    /** The ids of the relationships found, in their order. */
+    #[Then('the relationships found are :ids')]
+    public function theRelationshipsFoundAre(string $ids): void
+    {
+        $this->theStatusIs(200);
+        $found = array_map(static fn(array $relationship): string => (string) $relationship['relationshipId'], $this->body()['relationships']);
+        Assert::assertSame($ids === 'none' ? [] : explode(', ', $ids), $found);
+    }
+
     #[Then('the parties found are :names')]
     public function thePartiesFoundAre(string $names): void
     {
@@ -205,10 +228,15 @@ final class PartyApiContext implements Context
 
     private function recorded(string $stream, string $name): int
     {
+        return $this->recordedFor($stream, $this->withParties('{' . $name . '}'));
+    }
+
+    private function recordedFor(string $stream, string $aggregateId): int
+    {
         $table = $this->connection->fetchOne('SELECT stream_name FROM event_streams WHERE real_stream_name = ?', [$stream]);
         Assert::assertIsString($table);
 
-        return (int) $this->connection->fetchOne(\sprintf('SELECT count(*) FROM %s WHERE metadata->>\'_aggregate_id\' = ?', self::identifier($table)), [$this->withParties('{' . $name . '}')]);
+        return (int) $this->connection->fetchOne(\sprintf('SELECT count(*) FROM %s WHERE metadata->>\'_aggregate_id\' = ?', self::identifier($table)), [$aggregateId]);
     }
 
     /** @param array<string, mixed> $body */

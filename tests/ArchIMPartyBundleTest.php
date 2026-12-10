@@ -12,7 +12,7 @@ use ArchIM\Party\Capability\CapabilityDefiningPolicy\AlwaysAllowCapabilityDefini
 use ArchIM\Party\Capability\CapabilityDefiningPolicy\CapabilityDefiningPolicy;
 use ArchIM\Party\Infrastructure\PersonalData\PartyPersonalDataKeys;
 use ArchIM\Party\Infrastructure\PublicEvent\PartyHistory;
-use ArchIM\Party\PartyRelationship\PartyRelationshipDefiningPolicy\AlwaysAllowPartyRelationshipDefiningPolicy;
+use ArchIM\Party\Infrastructure\ReadModel\RegisteredPartiesInTheirRolesPolicy;
 use ArchIM\Party\PartyRelationship\PartyRelationshipDefiningPolicy\PartyRelationshipDefiningPolicy;
 use ArchIM\PartySymfonyBundle\App\PartyKernel;
 use ArchIM\PersonalData\DbalPersonalDataKeys;
@@ -47,7 +47,7 @@ final class ArchIMPartyBundleTest extends TestCase
     {
         yield 'address policy' => [AddressDefiningPolicy::class, NoDuplicateAddressesPolicy::class];
         yield 'capability policy' => [CapabilityDefiningPolicy::class, AlwaysAllowCapabilityDefiningPolicy::class];
-        yield 'relationship policy' => [PartyRelationshipDefiningPolicy::class, AlwaysAllowPartyRelationshipDefiningPolicy::class];
+        yield 'relationship policy' => [PartyRelationshipDefiningPolicy::class, RegisteredPartiesInTheirRolesPolicy::class];
         yield 'personal data keys' => [PartyPersonalDataKeys::SERVICE, DbalPersonalDataKeys::class];
     }
 

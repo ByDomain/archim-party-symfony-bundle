@@ -15,6 +15,7 @@ use ArchIM\PartySymfonyBundle\Http\PersonalDataController;
 use ArchIM\PartySymfonyBundle\Http\RegisteredIdentifiersController;
 use ArchIM\PartySymfonyBundle\Http\RegisteredParties;
 use ArchIM\PartySymfonyBundle\Http\RegistrationController;
+use ArchIM\PartySymfonyBundle\Http\RelationshipsController;
 use ArchIM\PartySymfonyBundle\Http\RolesController;
 use ArchIM\PersonalData\PersonalDataKeys;
 use ArchIM\RuntimeSymfonyBundle\ArchIMRuntimeBundle;
@@ -95,7 +96,7 @@ final class ArchIMPartyBundle extends AbstractBundle
             ->tag(ArchIMRuntimeBundle::HISTORY_TAG);
 
         $services->set(RegisteredParties::class);
-        foreach ([RegistrationController::class, PartiesController::class, RolesController::class, RegisteredIdentifiersController::class, PersonalDataController::class, OrganizationNamesController::class, AddressesController::class] as $controller) {
+        foreach ([RegistrationController::class, PartiesController::class, RolesController::class, RegisteredIdentifiersController::class, PersonalDataController::class, OrganizationNamesController::class, AddressesController::class, RelationshipsController::class] as $controller) {
             $services->set($controller)->tag('controller.service_arguments');
         }
     }
