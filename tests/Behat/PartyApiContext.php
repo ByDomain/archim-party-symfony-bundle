@@ -10,6 +10,9 @@ use ArchIM\Party\Capabilities;
 use ArchIM\Party\Party;
 use ArchIM\Party\PartyRelationship;
 use ArchIM\Party\PublishedLanguage\PartyId;
+use ArchIM\PartySymfonyBundle\App\AccessKnows;
+use ArchIM\PartySymfonyBundle\App\PartyKernel;
+use ArchIM\Testing\Token\TestIssuer;
 use Behat\Behat\Context\Context;
 use Behat\Gherkin\Node\PyStringNode;
 use Behat\Hook\BeforeScenario;
@@ -26,6 +29,7 @@ use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPUnit\Framework\Assert;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\HttpFoundation\Request;
@@ -37,12 +41,21 @@ use Symfony\Component\HttpKernel\KernelInterface;
  * definition, and so is every request Party accepted (a `2xx`): a request the definition does not describe may be
  * refused, never carried out. A party registered by a scenario is named in it by its name in braces, `{Ewa Nowak}`,
  * which stands for its id in paths, bodies and expected answers.
+ *
+ * Every request carries an access token of the test issuer: by default the administrator's, an account Access told
+ * Party of holding every permission of Party everywhere (`AccessKnows`); a scenario names another caller, or none.
  */
 final class PartyApiContext implements Context
 {
     private static bool $databaseExists = false;
 
     private ?Response $response = null;
+
+    /** The `Authorization` header of the requests; none sends none. */
+    private ?string $authorization = null;
+
+    /** @var array<string, int> subject => the roles made for it so far */
+    private array $roles = [];
 
     /** @var array<string, string> name => party id */
     private array $parties = [];
@@ -61,6 +74,59 @@ final class PartyApiContext implements Context
         $this->connection->executeStatement('CREATE SCHEMA public');
         $this->console(['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]);
         $this->console(['command' => 'ecotone:migration:database:setup', '--initialize' => true]);
+        $this->authorization = AccessKnows::administrator($this->kernel);
+    }
+
+    #[Given('I send requests without an access token')]
+    public function withoutAToken(): void
+    {
+        $this->authorization = null;
+    }
+
+    #[Given('I send requests with a forged access token')]
+    public function withAForgedToken(): void
+    {
+        $this->authorization = 'Bearer ' . new TestIssuer(new NativeClock())->forgedAccessToken(AccessKnows::ADMINISTRATOR, PartyKernel::AUDIENCE);
+    }
+
+    /** The caller of the next requests, whatever Access told Party of it. */
+    #[Given('I am :subject')]
+    public function iAm(string $subject): void
+    {
+        $this->authorization = AccessKnows::bearer($subject);
+    }
+
+    #[Given(':subject is an active account')]
+    public function anActiveAccount(string $subject): void
+    {
+        AccessKnows::account($this->kernel, $subject);
+    }
+
+    #[Given(':subject is an account awaiting activation')]
+    public function anAccountAwaitingActivation(string $subject): void
+    {
+        AccessKnows::account($this->kernel, $subject, 'awaiting_activation');
+    }
+
+    #[Given(':subject is suspended')]
+    public function suspended(string $subject): void
+    {
+        AccessKnows::suspended($this->kernel, $subject);
+    }
+
+    /** A role of its own, holding the permissions (comma separated), granted everywhere. */
+    #[Given(':subject holds :permissions everywhere')]
+    public function holdsEverywhere(string $subject, string $permissions): void
+    {
+        AccessKnows::grant($this->kernel, $subject, $this->roleHolding($subject, $permissions));
+    }
+
+    /** A role of its own, holding the permissions (comma separated), granted on one party. */
+    #[Given(':subject holds :permissions on :party')]
+    public function holdsOn(string $subject, string $permissions, string $party): void
+    {
+        Assert::assertArrayHasKey($party, $this->parties, \sprintf('The scenario registered no party named %s', $party));
+        AccessKnows::grant($this->kernel, $subject, $this->roleHolding($subject, $permissions), $this->parties[$party]);
     }
 
     #[Given('the person :name is registered')]
@@ -97,7 +163,11 @@ final class PartyApiContext implements Context
     #[When('I send a :method request to :path with body:')]
     public function send(string $method, string $path, ?PyStringNode $body = null): void
     {
-        $request = Request::create($this->withParties($path), $method, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], content: $body === null ? null : $this->withParties($body->getRaw()));
+        $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'];
+        if ($this->authorization !== null) {
+            $server['HTTP_AUTHORIZATION'] = $this->authorization;
+        }
+        $request = Request::create($this->withParties($path), $method, server: $server, content: $body === null ? null : $this->withParties($body->getRaw()));
         $this->response = $this->kernel->handle($request);
         $this->checkAgainstDefinition($request, $this->response);
     }
@@ -114,6 +184,13 @@ final class PartyApiContext implements Context
     public function theStatusIs(int $status): void
     {
         Assert::assertSame($status, $this->response()->getStatusCode(), (string) $this->response()->getContent());
+    }
+
+    #[Then('the access token is refused as invalid')]
+    public function refusedAsInvalid(): void
+    {
+        $this->theResponseIsAProblemWithoutDetail(401, 'about:blank');
+        $this->theHeaderIs('WWW-Authenticate', 'Bearer error="invalid_token"');
     }
 
     #[Then('the response header :header is :value')]
@@ -261,6 +338,14 @@ final class PartyApiContext implements Context
     {
         $this->registerAParty($name, new PyStringNode([json_encode($body, \JSON_THROW_ON_ERROR)], 0));
         $this->theStatusIs(201);
+    }
+
+    private function roleHolding(string $subject, string $permissions): string
+    {
+        $role = \sprintf('role-%d-of-%s', $this->roles[$subject] = ($this->roles[$subject] ?? 0) + 1, $subject);
+        AccessKnows::role($this->kernel, $role, array_map(trim(...), explode(',', $permissions)));
+
+        return $role;
     }
 
     /** The id of the party the scenario calls so, chosen the first time it is named. */

@@ -5,13 +5,20 @@ declare(strict_types=1);
 namespace ArchIM\PartySymfonyBundle\App;
 
 use ArchIM\PartySymfonyBundle\ArchIMPartyBundle;
+use ArchIM\PartySymfonyBundle\Http\PartyRoutes;
 use ArchIM\RuntimeSymfonyBundle\ArchIMRuntimeBundle;
+use ArchIM\SecuritySymfonyBundle\ArchIMSecurityBundle;
+use ArchIM\SecuritySymfonyBundle\Http\ApiFirewall;
+use ArchIM\SecuritySymfonyBundle\User\Users;
 use ArchIM\Testing\Kernel\InstalledPackagesRoot;
+use ArchIM\Testing\Token\TestIssuer;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Doctrine\Bundle\MigrationsBundle\DoctrineMigrationsBundle;
 use Ecotone\SymfonyBundle\EcotoneSymfonyBundle;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
+use Symfony\Bundle\SecurityBundle\SecurityBundle;
+use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
@@ -27,6 +34,9 @@ class PartyKernel extends Kernel
     use MicroKernelTrait;
 
     /** Every kernel compiles its own container, so that the coverage of a bundle's wiring is each test's own. */
+    /** The audience of Party's access tokens. */
+    public const string AUDIENCE = 'archim-party';
+
     private readonly string $instance;
 
     /**
@@ -52,7 +62,9 @@ class PartyKernel extends Kernel
         yield new DoctrineBundle();
         yield new DoctrineMigrationsBundle();
         yield new EcotoneSymfonyBundle();
+        yield new SecurityBundle();
         yield new ArchIMRuntimeBundle();
+        yield new ArchIMSecurityBundle();
         yield new ArchIMPartyBundle();
     }
 
@@ -80,11 +92,36 @@ class PartyKernel extends Kernel
             'ecotone' => ['loadSrcNamespaces' => false, 'failFast' => false],
             'archim_runtime' => ['service_name' => 'party', 'amqp_dsn' => 'amqp://archim:archim@localhost:55672'],
             'archim_party' => [],
+            'security' => [
+                'providers' => ['archim' => ['id' => Users::class]],
+                'firewalls' => ['api' => [
+                    'pattern' => '^' . PartyRoutes::PREFIX . '/',
+                    'stateless' => true,
+                    'provider' => 'archim',
+                    'entry_point' => ApiFirewall::class,
+                    'access_denied_handler' => ApiFirewall::class,
+                    'access_token' => [
+                        'token_handler' => ['oidc' => [
+                            'audience' => self::AUDIENCE,
+                            'issuers' => [TestIssuer::DEFAULT_ISSUER],
+                            'algorithms' => ['RS256'],
+                            'keyset' => json_encode(new TestIssuer(new NativeClock())->keySet(), \JSON_THROW_ON_ERROR),
+                        ]],
+                        'failure_handler' => ApiFirewall::class,
+                    ],
+                ]],
+                'access_decision_manager' => ['strategy' => 'unanimous'],
+                'access_control' => [['path' => '^' . PartyRoutes::PREFIX . '/', 'roles' => 'IS_AUTHENTICATED']],
+            ],
         ], $this->config);
         foreach ($config as $extension => $values) {
             $container->extension($extension, $values);
         }
         $services = $container->services();
+        // The clock the token's claims are checked against. FrameworkBundle 7.4 drops its own when symfony/clock is
+        // installed for development only, as here, where security-bundle (which requires it) is a dev dependency;
+        // an application requiring security-bundle has it.
+        $services->set('clock', NativeClock::class);
         foreach ($this->services as $id => $class) {
             $services->set($id, $class)->autowire()->autoconfigure();
         }

@@ -18,8 +18,12 @@ use ArchIM\PartySymfonyBundle\Http\RegisteredParties;
 use ArchIM\PartySymfonyBundle\Http\RegistrationController;
 use ArchIM\PartySymfonyBundle\Http\RelationshipsController;
 use ArchIM\PartySymfonyBundle\Http\RolesController;
+use ArchIM\PartySymfonyBundle\Security\PartyAccess;
+use ArchIM\PartySymfonyBundle\Security\PartyPermissions;
 use ArchIM\PersonalData\PersonalDataKeys;
 use ArchIM\RuntimeSymfonyBundle\ArchIMRuntimeBundle;
+use ArchIM\SecuritySymfonyBundle\ArchIMSecurityBundle;
+use ArchIM\SecuritySymfonyBundle\Catalogue\PermissionCatalogue;
 use Assert\Assertion;
 use Enqueue\Dbal\DbalConnectionFactory;
 use Interop\Queue\ConnectionFactory;
@@ -34,7 +38,9 @@ use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
  * Party's default or the service the application names, its channels (`Ecotone\PartyContext`), its migrations, its
  * history to re-publish and its HTTP API, whose routes the application imports from
  * `@ArchIMPartyBundle/config/routes.php`. The kernel's connection, service name, Distributed Bus and the errors of the
- * API as `application/problem+json` come from `ArchIMRuntimeBundle`.
+ * API as `application/problem+json` come from `ArchIMRuntimeBundle`. Its API is authorised with `ArchIMSecurityBundle`
+ * (ADR 0017): Party's permissions (`Security\PartyPermissions`, its catalogue, sent to Access at deploy) checked with
+ * `#[IsGranted]`, everywhere or on one party; the application puts the `api` firewall over `/party/v1`.
  *
  * ```yaml
  * archim_party:
@@ -60,6 +66,9 @@ final class ArchIMPartyBundle extends AbstractBundle
 
     public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
     {
+        if (!$builder->hasExtension('archim_security')) {
+            throw new \LogicException(\sprintf('%s authorises Party\'s API with the kernel\'s security: enable %s in the kernel', self::class, ArchIMSecurityBundle::class));
+        }
         $builder->prependExtensionConfig('ecotone', ['namespaces' => [...new PartyAssembly()->namespaces(), 'ArchIM\PartySymfonyBundle\Ecotone']]);
         $builder->prependExtensionConfig('archim_runtime', ['api_prefixes' => [PartyRoutes::PREFIX]]);
         if ($builder->hasExtension('doctrine_migrations')) {
@@ -97,6 +106,8 @@ final class ArchIMPartyBundle extends AbstractBundle
             ->tag(ArchIMRuntimeBundle::HISTORY_TAG);
 
         $services->set(RegisteredParties::class);
+        $services->set(PartyPermissions::class)->tag(PermissionCatalogue::TAG);
+        $services->set(PartyAccess::class);
         foreach ([RegistrationController::class, PartiesController::class, RolesController::class, RegisteredIdentifiersController::class, PersonalDataController::class, OrganizationNamesController::class, AddressesController::class, RelationshipsController::class, CapabilitiesController::class] as $controller) {
             $services->set($controller)->tag('controller.service_arguments');
         }

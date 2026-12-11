@@ -9,6 +9,7 @@ use ArchIM\Party\PublishedLanguage\PartyRelationshipGateway;
 use ArchIM\Party\PublishedLanguage\PartyRelationshipId;
 use ArchIM\Party\ReadModel\PartyQueriesGateway;
 use ArchIM\Party\ReadModel\PartyRelationshipRecord;
+use ArchIM\PartySymfonyBundle\Security\PartyAccess;
 use ArchIM\RuntimeSymfonyBundle\Http\Conflict;
 use Ecotone\Messaging\Scheduling\DatePoint;
 use Ecotone\Messaging\Scheduling\EcotoneClockInterface;
@@ -17,6 +18,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * What the scenarios cannot reach through the API: two first additions of one id at once, where the one the event
@@ -56,7 +58,10 @@ final class RelationshipsControllerTest extends TestCase
         $clock = $this->createStub(EcotoneClockInterface::class);
         $clock->method('now')->willReturn(new DatePoint('2026-12-01T10:00:00+00:00'));
 
-        return new RelationshipsController($relationships, $queries, new RegisteredParties($queries, $clock), $this->createStub(UrlGeneratorInterface::class));
+        $authorization = $this->createStub(AuthorizationCheckerInterface::class);
+        $authorization->method('isGranted')->willReturn(true);
+
+        return new RelationshipsController($relationships, $queries, new RegisteredParties($queries, $clock), $this->createStub(UrlGeneratorInterface::class), new PartyAccess($authorization));
     }
 
     private static function relationship(PartyRelationshipId $id, PartyId $from, PartyId $to, string $name): PartyRelationshipRecord

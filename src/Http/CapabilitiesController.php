@@ -11,6 +11,7 @@ use ArchIM\Party\PublishedLanguage\CapabilityId;
 use ArchIM\Party\PublishedLanguage\Command\AddCapability;
 use ArchIM\Party\PublishedLanguage\Command\InvalidateCapability;
 use ArchIM\Party\PublishedLanguage\PartyId;
+use ArchIM\PartySymfonyBundle\Security\PartyPermissions;
 use ArchIM\RuntimeSymfonyBundle\Http\ConcurrentChange;
 use ArchIM\RuntimeSymfonyBundle\Http\Conflict;
 use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
@@ -23,6 +24,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * `/party/v1/parties/{partyId}/capabilities`: what a party is able or entitled to do, within operating scopes, each
@@ -39,6 +41,7 @@ final readonly class CapabilitiesController
         private UrlGeneratorInterface $urls,
     ) {}
 
+    #[IsGranted(PartyPermissions::VIEW, subject: PartyPermissions::ofPath(...))]
     public function list(string $partyId, Request $request): Response
     {
         $party = $this->parties->named($partyId)->partyId;
@@ -51,11 +54,13 @@ final readonly class CapabilitiesController
         return new JsonResponse(['capabilities' => array_map(self::json(...), $found)]);
     }
 
+    #[IsGranted(PartyPermissions::VIEW, subject: PartyPermissions::ofPath(...))]
     public function capability(string $partyId, string $capabilityId): Response
     {
         return new JsonResponse(self::json($this->existing($partyId, $capabilityId)));
     }
 
+    #[IsGranted(PartyPermissions::CHANGE, subject: PartyPermissions::ofPath(...))]
     public function add(string $partyId, string $capabilityId, Request $request): Response
     {
         $party = $this->parties->named($partyId)->partyId;
@@ -87,6 +92,7 @@ final readonly class CapabilitiesController
         });
     }
 
+    #[IsGranted(PartyPermissions::CHANGE, subject: PartyPermissions::ofPath(...))]
     public function end(string $partyId, string $capabilityId): Response
     {
         $existing = $this->existing($partyId, $capabilityId);

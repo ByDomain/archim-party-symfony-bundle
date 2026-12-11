@@ -18,9 +18,12 @@ use ArchIM\Party\PublishedLanguage\Command\RegisterPerson;
 use ArchIM\Party\PublishedLanguage\PartyId;
 use ArchIM\Party\PublishedLanguage\PersonGateway;
 use ArchIM\Party\ReadModel\PartyQueriesGateway;
+use ArchIM\PartySymfonyBundle\App\AccessKnows;
 use ArchIM\PartySymfonyBundle\App\CapabilityAddedMeanwhile;
 use ArchIM\PartySymfonyBundle\App\PartyKernel;
 use ArchIM\PartySymfonyBundle\App\Ping;
+use ArchIM\SecuritySymfonyBundle\Ecotone\SecurityContext;
+use ArchIM\Testing\JsonSchemaContract;
 use ArchIM\Testing\Kernel\ExceptionHandlers;
 use Doctrine\DBAL\Connection;
 use Ecotone\Messaging\Support\ConcurrencyException;
@@ -43,6 +46,8 @@ use Symfony\Component\HttpFoundation\Response;
 final class PartyBundleIntegrationTest extends TestCase
 {
     private ExceptionHandlers $exceptionHandlers;
+
+    private static string $administrator = '';
 
     protected function setUp(): void
     {
@@ -112,6 +117,7 @@ final class PartyBundleIntegrationTest extends TestCase
         $this->console($kernel, ['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]);
         $this->console($kernel, ['command' => 'ecotone:migration:database:setup', '--initialize' => true]);
         $party = PartyId::random();
+        self::$administrator = AccessKnows::administrator($kernel);
         $kernel->getContainer()->get('test.service_container')->get(PersonGateway::class)
             ->register(new RegisterPerson($party, new PersonalData('Anna', 'Nowak'), new \DateTimeImmutable('2026-12-09T10:00:00+00:00')));
         [$first, $meanwhile] = [CapabilityId::random(), CapabilityId::random()];
@@ -133,7 +139,30 @@ final class PartyBundleIntegrationTest extends TestCase
     {
         $body = json_encode(['type' => 'SERVICE', 'scopes' => [['scopeType' => 'LOCATION', 'data' => ['locations' => [$location]]]]], \JSON_THROW_ON_ERROR);
 
-        return $kernel->handle(Request::create(\sprintf('/party/v1/parties/%s/capabilities/%s', $party, $capability), 'PUT', server: ['CONTENT_TYPE' => 'application/json'], content: $body));
+        return $kernel->handle(Request::create(\sprintf('/party/v1/parties/%s/capabilities/%s', $party, $capability), 'PUT', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => self::$administrator], content: $body));
+    }
+
+    /** A step of every deploy: Party's catalogue in the kernel's outbox, forwarded to Access (ADR 0017). */
+    #[Test]
+    public function party_s_catalogue_goes_to_the_outbox_at_deploy(): void
+    {
+        $kernel = new PartyKernel();
+        $kernel->boot();
+        $this->console($kernel, ['command' => 'doctrine:migrations:migrate', '--no-interaction' => true]);
+        $this->console($kernel, ['command' => 'ecotone:migration:database:setup', '--initialize' => true]);
+        /** @var Connection $connection */
+        $connection = $kernel->getContainer()->get('test.service_container')->get('doctrine.dbal.default_connection');
+        $connection->executeStatement('DELETE FROM enqueue WHERE queue = ?', [SecurityContext::CATALOGUES]);
+
+        $this->console($kernel, ['command' => 'archim:security:publish-catalogues']);
+
+        $stored = $connection->fetchFirstColumn('SELECT body FROM enqueue WHERE queue = ?', [SecurityContext::CATALOGUES]);
+        self::assertCount(1, $stored);
+        $catalogue = json_decode((string) $stored[0], true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($catalogue);
+        JsonSchemaContract::assertMatches(__DIR__ . '/../../access-contract/schema/distributed/access.replace_permission_catalogue.json', $catalogue);
+        self::assertSame('party', $catalogue['module']);
+        self::assertSame(['party.view', 'party.register', 'party.change', 'party.personal_data'], array_column($catalogue['permissions'], 'permission'));
     }
 
     #[Test]

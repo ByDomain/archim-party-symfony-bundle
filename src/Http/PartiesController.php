@@ -8,9 +8,11 @@ use ArchIM\Party\ReadModel\FindPartiesByRegisteredIdentifier;
 use ArchIM\Party\ReadModel\PartyKind;
 use ArchIM\Party\ReadModel\PartyQueriesGateway;
 use ArchIM\Party\ReadModel\SearchPartiesByName;
+use ArchIM\PartySymfonyBundle\Security\PartyPermissions;
 use ArchIM\RuntimeSymfonyBundle\Http\MalformedRequest;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /** `GET /party/v1/parties/{partyId}` and `GET /party/v1/parties`, from Party's read model. */
 final readonly class PartiesController
@@ -23,11 +25,13 @@ final readonly class PartiesController
         private RegisteredParties $parties,
     ) {}
 
+    #[IsGranted(PartyPermissions::VIEW, subject: PartyPermissions::ofPath(...))]
     public function party(string $partyId): JsonResponse
     {
         return new JsonResponse(PartyJson::party($this->parties->named($partyId)));
     }
 
+    #[IsGranted(PartyPermissions::VIEW)]
     public function search(Request $request): JsonResponse
     {
         PartyJson::query($request);

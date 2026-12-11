@@ -22,6 +22,7 @@ use ArchIM\Party\PublishedLanguage\PartyId;
 use ArchIM\Party\ReadModel\AddressRecord;
 use ArchIM\Party\ReadModel\FindAddresses;
 use ArchIM\Party\ReadModel\PartyQueriesGateway;
+use ArchIM\PartySymfonyBundle\Security\PartyPermissions;
 use ArchIM\RuntimeSymfonyBundle\Http\ConcurrentChange;
 use ArchIM\RuntimeSymfonyBundle\Http\HttpApi;
 use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
@@ -33,6 +34,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * `/party/v1/parties/{partyId}/addresses`: a party's addresses, each under an id its client chooses. `PUT
@@ -47,6 +49,7 @@ final readonly class AddressesController
         private RegisteredParties $parties,
     ) {}
 
+    #[IsGranted(PartyPermissions::VIEW, subject: PartyPermissions::ofPath(...))]
     public function list(string $partyId, Request $request): Response
     {
         $party = $this->parties->named($partyId);
@@ -63,6 +66,7 @@ final readonly class AddressesController
         return new JsonResponse(['addresses' => array_map(self::address(...), $found)]);
     }
 
+    #[IsGranted(PartyPermissions::CHANGE, subject: PartyPermissions::ofPath(...))]
     public function define(string $partyId, string $addressId, Request $request): Response
     {
         $party = $this->parties->named($partyId)->partyId;
@@ -81,6 +85,7 @@ final readonly class AddressesController
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
+    #[IsGranted(PartyPermissions::CHANGE, subject: PartyPermissions::ofPath(...))]
     public function remove(string $partyId, string $addressId): Response
     {
         $party = $this->parties->named($partyId)->partyId;

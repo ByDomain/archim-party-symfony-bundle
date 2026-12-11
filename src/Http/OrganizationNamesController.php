@@ -11,6 +11,7 @@ use ArchIM\Party\PublishedLanguage\Command\InvalidateOrganizationName;
 use ArchIM\Party\PublishedLanguage\OrganizationGateway;
 use ArchIM\Party\ReadModel\PartyKind;
 use ArchIM\Party\ReadModel\PartyRecord;
+use ArchIM\PartySymfonyBundle\Security\PartyPermissions;
 use ArchIM\RuntimeSymfonyBundle\Http\ConcurrentChange;
 use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
 use ArchIM\RuntimeSymfonyBundle\Http\MalformedRequest;
@@ -19,6 +20,7 @@ use Assert\Assertion;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * `PUT` and `DELETE /party/v1/parties/{partyId}/names/{use}`: an organization's name of one use (`general`,
@@ -33,6 +35,7 @@ final readonly class OrganizationNamesController
         private RegisteredParties $parties,
     ) {}
 
+    #[IsGranted(PartyPermissions::CHANGE, subject: PartyPermissions::ofPath(...))]
     public function define(string $partyId, string $use, Request $request): Response
     {
         $organization = $this->organization($partyId);
@@ -46,6 +49,7 @@ final readonly class OrganizationNamesController
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
+    #[IsGranted(PartyPermissions::CHANGE, subject: PartyPermissions::ofPath(...))]
     public function invalidate(string $partyId, string $use): Response
     {
         $organization = $this->organization($partyId);

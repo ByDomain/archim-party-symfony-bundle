@@ -19,6 +19,7 @@ use ArchIM\Party\ReadModel\PartyRecord;
 use ArchIM\Party\ReadModel\RegisteredIdentifierRecord;
 use ArchIM\Party\RegisteredIdentifier\RegisteredIdentifier;
 use ArchIM\Party\Roles\Role;
+use ArchIM\PartySymfonyBundle\Security\PartyPermissions;
 use ArchIM\RuntimeSymfonyBundle\Http\Conflict;
 use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
 use ArchIM\RuntimeSymfonyBundle\Http\MalformedRequest;
@@ -28,6 +29,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * `PUT /party/v1/parties/{partyId}`: registers a person or an organization under the id the client chose, and answers
@@ -51,6 +53,7 @@ final readonly class RegistrationController
         private UrlGeneratorInterface $urls,
     ) {}
 
+    #[IsGranted(PartyPermissions::REGISTER)]
     public function register(string $partyId, Request $request): Response
     {
         $party = self::partyId($partyId);

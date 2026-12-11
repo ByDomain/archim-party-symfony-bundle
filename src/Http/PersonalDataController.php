@@ -10,12 +10,14 @@ use ArchIM\Party\PublishedLanguage\Command\UpdatePersonalData;
 use ArchIM\Party\PublishedLanguage\PersonGateway;
 use ArchIM\Party\ReadModel\PartyKind;
 use ArchIM\Party\ReadModel\PartyRecord;
+use ArchIM\PartySymfonyBundle\Security\PartyPermissions;
 use ArchIM\RuntimeSymfonyBundle\Http\ConcurrentChange;
 use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
 use Assert\Assertion;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * `PUT` and `DELETE /party/v1/parties/{partyId}/personal-data`: a person's first and last name, changed or erased. Only
@@ -29,6 +31,7 @@ final readonly class PersonalDataController
         private RegisteredParties $parties,
     ) {}
 
+    #[IsGranted(PartyPermissions::PERSONAL_DATA, subject: PartyPermissions::ofPath(...))]
     public function update(string $partyId, Request $request): Response
     {
         $person = $this->person($partyId);
@@ -42,6 +45,7 @@ final readonly class PersonalDataController
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
+    #[IsGranted(PartyPermissions::PERSONAL_DATA, subject: PartyPermissions::ofPath(...))]
     public function erase(string $partyId): Response
     {
         $person = $this->person($partyId);

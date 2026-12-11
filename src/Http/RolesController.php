@@ -10,8 +10,10 @@ use ArchIM\Party\PublishedLanguage\OrganizationGateway;
 use ArchIM\Party\PublishedLanguage\PersonGateway;
 use ArchIM\Party\ReadModel\PartyKind;
 use ArchIM\Party\Roles\Role;
+use ArchIM\PartySymfonyBundle\Security\PartyPermissions;
 use ArchIM\RuntimeSymfonyBundle\Http\ConcurrentChange;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * `PUT` and `DELETE /party/v1/parties/{partyId}/roles/{role}`: the party holds the role afterwards, or does not. Each is
@@ -25,6 +27,7 @@ final readonly class RolesController
         private RegisteredParties $parties,
     ) {}
 
+    #[IsGranted(PartyPermissions::CHANGE, subject: PartyPermissions::ofPath(...))]
     public function add(string $partyId, string $role): Response
     {
         $party = $this->parties->named($partyId);
@@ -37,6 +40,7 @@ final readonly class RolesController
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
+    #[IsGranted(PartyPermissions::CHANGE, subject: PartyPermissions::ofPath(...))]
     public function remove(string $partyId, string $role): Response
     {
         $party = $this->parties->named($partyId);

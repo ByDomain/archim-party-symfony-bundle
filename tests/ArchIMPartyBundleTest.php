@@ -25,6 +25,9 @@ use Psr\Container\ContainerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
 
 /** Party's bundle in a kernel, without a database: what the container holds and what Ecotone was configured with. */
@@ -125,13 +128,25 @@ final class ArchIMPartyBundleTest extends TestCase
 
         $response = $kernel->handle(Request::create('/party/v1/parties'));
 
-        self::assertSame(400, $response->getStatusCode());
+        self::assertSame(401, $response->getStatusCode(), 'behind the api firewall');
         self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
-        self::assertSame(
-            ['type' => 'https://archim.bydomain/problem/malformed-request', 'title' => 'Malformed request', 'status' => 400, 'detail' => 'Exactly one of name and registeredIdentifier is required'],
-            json_decode((string) $response->getContent(), true),
-        );
+        self::assertSame('Bearer', $response->headers->get('WWW-Authenticate'));
+        self::assertSame(['type' => 'about:blank', 'title' => 'Unauthorized', 'status' => 401], json_decode((string) $response->getContent(), true));
     }
+
+    #[Test]
+    public function party_needs_the_kernel_s_security(): void
+    {
+        $builder = new ContainerBuilder(new ParameterBag(['kernel.environment' => 'test', 'kernel.build_dir' => sys_get_temp_dir()]));
+        $extension = new ArchIMPartyBundle()->getContainerExtension();
+        self::assertInstanceOf(PrependExtensionInterface::class, $extension);
+        $builder->registerExtension($extension);
+
+        $this->expectExceptionMessage('enable ArchIM\SecuritySymfonyBundle\ArchIMSecurityBundle in the kernel');
+
+        $extension->prepend($builder);
+    }
+
 
     private static function container(PartyKernel $kernel): ContainerInterface
     {

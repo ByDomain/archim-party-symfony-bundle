@@ -14,6 +14,8 @@ use ArchIM\Party\ReadModel\FindRelationships;
 use ArchIM\Party\ReadModel\PartyQueriesGateway;
 use ArchIM\Party\ReadModel\PartyRelationshipRecord;
 use ArchIM\Party\Roles\PartyRole;
+use ArchIM\PartySymfonyBundle\Security\PartyAccess;
+use ArchIM\PartySymfonyBundle\Security\PartyPermissions;
 use ArchIM\RuntimeSymfonyBundle\Http\ConcurrentChange;
 use ArchIM\RuntimeSymfonyBundle\Http\Conflict;
 use ArchIM\RuntimeSymfonyBundle\Http\HttpApi;
@@ -26,12 +28,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * `/party/v1/relationships`: relationships between two parties, each in a role it holds, under the ids their clients
  * choose. `PUT /{relationshipId}` adds one (`201`); the same relationship again is `200`, other data under its id `409`,
  * as registering a party. `DELETE` ends it from now on (one that has not started yet ends at its start, valid at no moment after it); repeating it
  * changes nothing. `GET` reads one, or finds a party's relationships, whatever their validity or valid at a moment.
+ *
+ * A relationship concerns the parties at its ends: reading or ending one needs `party.view` or `party.change` on
+ * either end, adding one `party.change` on both; finding a party's relationships needs `party.view` on that party.
  */
 final readonly class RelationshipsController
 {
@@ -40,8 +46,10 @@ final readonly class RelationshipsController
         private PartyQueriesGateway $queries,
         private RegisteredParties $parties,
         private UrlGeneratorInterface $urls,
+        private PartyAccess $access,
     ) {}
 
+    #[IsGranted(PartyPermissions::VIEW, subject: PartyPermissions::ofQuery(...))]
     public function find(Request $request): Response
     {
         $query = PartyJson::query($request);
@@ -57,7 +65,10 @@ final readonly class RelationshipsController
 
     public function relationship(string $relationshipId): Response
     {
-        return new JsonResponse(self::json($this->existing($relationshipId)));
+        $relationship = $this->existing($relationshipId);
+        $this->access->denyUnlessOnAny(PartyPermissions::VIEW, $relationship->fromPartyId, $relationship->toPartyId);
+
+        return new JsonResponse(self::json($relationship));
     }
 
     public function add(string $relationshipId, Request $request): Response
@@ -70,6 +81,7 @@ final readonly class RelationshipsController
         $validFrom = $body->optionalMoment('validFrom');
         $validTo = $body->optionalMoment('validTo');
         $validity = Validity::between($validFrom, $validTo);
+        $this->access->denyUnlessOnAll(PartyPermissions::CHANGE, $from->partyId, $to->partyId);
 
         $existing = $this->queries->relationship($id);
         if ($existing === null) {
@@ -98,6 +110,7 @@ final readonly class RelationshipsController
     public function end(string $relationshipId): Response
     {
         $existing = $this->existing($relationshipId);
+        $this->access->denyUnlessOnAny(PartyPermissions::CHANGE, $existing->fromPartyId, $existing->toPartyId);
         $now = $this->parties->now();
         ConcurrentChange::retried(fn() => $this->relationships->invalidatePartyRelationship(new InvalidatePartyRelationship($existing->relationshipId, $now, $now)));
 
