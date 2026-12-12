@@ -9,6 +9,7 @@ use ArchIM\Party\ReadModel\PartyKind;
 use ArchIM\Party\ReadModel\PartyQueriesGateway;
 use ArchIM\Party\ReadModel\SearchPartiesByName;
 use ArchIM\PartySymfonyBundle\Security\PartyPermissions;
+use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
 use ArchIM\RuntimeSymfonyBundle\Http\MalformedRequest;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -34,7 +35,7 @@ final readonly class PartiesController
     #[IsGranted(PartyPermissions::VIEW)]
     public function search(Request $request): JsonResponse
     {
-        PartyJson::query($request);
+        JsonBody::ofQuery($request);
         $query = $request->query;
         $name = $query->get('name');
         $identifier = $query->get('registeredIdentifier');

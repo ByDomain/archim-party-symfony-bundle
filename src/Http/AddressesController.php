@@ -53,7 +53,7 @@ final readonly class AddressesController
     public function list(string $partyId, Request $request): Response
     {
         $party = $this->parties->named($partyId);
-        $query = PartyJson::query($request);
+        $query = JsonBody::ofQuery($request);
         $type = $query->optionalString('type');
         $useType = $query->optionalString('useType');
         $found = $this->queries->addresses(new FindAddresses(

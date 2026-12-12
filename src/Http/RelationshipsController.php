@@ -52,7 +52,7 @@ final readonly class RelationshipsController
     #[IsGranted(PartyPermissions::VIEW, subject: PartyPermissions::ofQuery(...))]
     public function find(Request $request): Response
     {
-        $query = PartyJson::query($request);
+        $query = JsonBody::ofQuery($request);
         $role = $query->optionalString('role');
         $found = $this->queries->relationships(new FindRelationships(
             self::partyId($query->string('partyId'), 'partyId'),

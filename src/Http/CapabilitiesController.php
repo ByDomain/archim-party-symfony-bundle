@@ -45,7 +45,7 @@ final readonly class CapabilitiesController
     public function list(string $partyId, Request $request): Response
     {
         $party = $this->parties->named($partyId)->partyId;
-        $query = PartyJson::query($request);
+        $query = JsonBody::ofQuery($request);
         $type = $query->optionalString('type');
         $validAt = $query->optionalMoment('validAt');
         $type = $type === null ? null : self::type($type);
