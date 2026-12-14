@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace ArchIM\PartySymfonyBundle\Http;
 
-use ArchIM\GlobalLocationNumber;
 use ArchIM\Party\Address\Address;
 use ArchIM\Party\Address\AddressType;
 use ArchIM\Party\Address\AddressUseType;
@@ -14,6 +13,7 @@ use ArchIM\Party\Address\GeoAddress;
 use ArchIM\Party\Address\GeoAddressDetails;
 use ArchIM\Party\Address\GLNAddress;
 use ArchIM\Party\Address\GLNAddressDetails;
+use ArchIM\Party\Address\ZipCode;
 use ArchIM\Party\PublishedLanguage\AddressesGateway;
 use ArchIM\Party\PublishedLanguage\AddressId;
 use ArchIM\Party\PublishedLanguage\Command\DefineAddress;
@@ -28,7 +28,6 @@ use ArchIM\RuntimeSymfonyBundle\Http\HttpApi;
 use ArchIM\RuntimeSymfonyBundle\Http\JsonBody;
 use ArchIM\RuntimeSymfonyBundle\Http\MalformedRequest;
 use ArchIM\Validity;
-use ArchIM\ZipCode;
 use Assert\Assertion;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -102,7 +101,7 @@ final readonly class AddressesController
     {
         return match ($type) {
             AddressType::EMAIL => new EmailAddress($id, $party, EmailAddressDetails::of($details->string('email')), $useTypes, $validity),
-            AddressType::GLN => new GLNAddress($id, $party, GLNAddressDetails::of(new GlobalLocationNumber($details->string('gln'))), $useTypes, $validity),
+            AddressType::GLN => new GLNAddress($id, $party, GLNAddressDetails::of($details->string('gln')), $useTypes, $validity),
             AddressType::GEO => new GeoAddress($id, $party, self::geo($details), $useTypes, $validity),
         };
     }
